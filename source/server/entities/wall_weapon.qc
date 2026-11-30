@@ -73,6 +73,18 @@ void() WallWeapon_Use =
 		case 31: // Mark 2
 			setmodel(self.enemy, GetWeaponModel(W_RAYMK2, 1));
 			break;
+		case 32:
+			setmodel(self.enemy, GetWeaponModel(W_STICKY, 1));
+			break;
+		case 33:
+			setmodel(self.enemy, GetWeaponModel(W_M16, 1));
+			break;
+		case 34:
+			setmodel(self.enemy, GetWeaponModel(W_CROSS, 1));
+			break;
+		case 35:
+			setmodel(self.enemy, GetWeaponModel(W_MONKEY, 1));
+			break;
 		default:
 			setmodel(self.enemy, GetWeaponModel(self.sequence + 1, 1));
 			break;
@@ -145,7 +157,7 @@ void () WallWeapon_TouchTrigger =
 
 	float wcost;
 
-	if (other.classname != "player" || other.downed || other.isBuying || (map_compatibility_mode != MAP_COMPAT_BETA && !PlayerIsLooking(other, self))) {
+	if (other.classname != "player" || other.downed || other.weapon == W_DEATH || other.isBuying || (map_compatibility_mode != MAP_COMPAT_BETA && !PlayerIsLooking(other, self))) {
 		return;
 	}
 
@@ -253,7 +265,7 @@ void () WallWeapon_TouchTrigger =
 	if (self.weapon == W_BETTY)
 	{
 		// Betties are a one-time purchase.
-		if (other.grenades & 2)
+		if (other.equipment[EQUIPMENT_SLOT_BETTY].count >= 0)
 			return;
 
 		wcost = floor(self.cost * game_modifiers.gameplay.global.all_items_cost_multiplier);
@@ -275,8 +287,8 @@ void () WallWeapon_TouchTrigger =
 			Sound_PlaySound(other, "sounds/misc/ching.wav", SOUND_TYPE_ENV_CHING, SOUND_PRIORITY_PLAYALWAYS);
 			//other.boughtweapon = true;
 			Player_RemoveScore(other, wcost);
-			other.grenades = other.grenades | 2;
-			other.secondary_grenades = 2;
+
+			other.equipment[EQUIPMENT_SLOT_BETTY].count = 2;
 			nzp_bettyprompt(other);
 			if (self.enemy || self.target2 != "")
 			{
@@ -287,13 +299,27 @@ void () WallWeapon_TouchTrigger =
 		other.semi_actions |= SEMIACTION_USE;
 		return;
 	}
-	else if (self.weapon == W_GRENADE)
+	else if (self.weapon == W_GRENADE || self.weapon == W_STICKY || self.weapon == W_MONKEY)
 	{
-		wcost = floor(self.cost2 * game_modifiers.gameplay.global.all_items_cost_multiplier);
-		if (other.primary_grenades < 4)
-			Player_UseprintWithWait(other, self, self.useprint_index_2, wcost);
-		else
+		if (other.equipment_action.item_id)
 			return;
+
+		float equipment_slot = Equipment_WeaponSlot(self.weapon);
+		float primary = other.equipment[EQUIPMENT_SLOT_FRAG].item_id;
+		float count = other.equipment[equipment_slot].count;
+		if (self.weapon == W_GRENADE && primary == EQUIPMENT_STICKY)
+			return;
+		if (self.weapon != W_GRENADE && !game_modifiers.gameplay.player.can_use_equipment)
+			return;
+
+		float purchase = (self.weapon == W_STICKY && primary != EQUIPMENT_STICKY) || (self.weapon == W_MONKEY && count < 0);
+		float capacity = Equipment_MaxAmmo(equipment_slot);
+		if (!purchase && count >= capacity)
+			return;
+
+		wcost = purchase ? self.cost : self.cost2;
+		wcost = floor(wcost * game_modifiers.gameplay.global.all_items_cost_multiplier);
+		Player_UseprintWithWait(other, self, purchase ? self.useprint_index_1 : self.useprint_index_2, wcost);
 		if (!Player_UseButtonPressed(other, self) || (other.semi_actions & SEMIACTION_USE))
 			return;
 		if (other.points < wcost)
@@ -309,7 +335,10 @@ void () WallWeapon_TouchTrigger =
 			Sound_PlaySound(other, "sounds/misc/ching.wav", SOUND_TYPE_ENV_CHING, SOUND_PRIORITY_PLAYALWAYS);
 			//other.boughtweapon = true;
 			Player_RemoveScore(other, wcost);
-			other.primary_grenades = 4;
+			oldent = self;
+			self = other;
+			Weapon_GiveWeapon(oldent.weapon, 0, 0, 0);
+			self = oldent;
 			if (self.enemy || self.target2 != "")
 			{
 				SUB_UseTargets();
@@ -403,6 +432,12 @@ void() WallWeapon_LinkChalk =
 	ent = find (world, targetname, self.target);
 	
 	if (ent.classname == "weapon_wall") {
+		if (self.weapon == W_STICKY)
+			ent.frame = ent.sequence = 31;
+		else if (self.weapon == W_CROSS || self.weapon == W_LAWTON)
+			ent.frame = ent.sequence = 33;
+		else if (self.weapon == W_MONKEY)
+			ent.frame = ent.sequence = 34;
 		self.enemy = ent;
 		self.mins = self.enemy.mins;
 		self.maxs = self.enemy.maxs;

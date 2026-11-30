@@ -49,6 +49,7 @@ void() place_fire =
 .float length;
 .string tune;
 #define SPAWNFLAG_RADIO_PLAYONCE 	1
+#define SPAWNFLAG_RADIO_NONSOLID		2
 void() radioPlay =
 {
 	self.health = 1;
@@ -112,7 +113,7 @@ void() item_radio =
 
 	precache_sound(self.tune);
 	self.movetype = MOVETYPE_NONE;	// so it doesn't get pushed by anything
-	self.solid=SOLID_BBOX;
+	self.solid = self.spawnflags & SPAWNFLAG_RADIO_NONSOLID ? SOLID_TRACE : SOLID_BBOX;
 	self.classname = "item_radio";
 	setmodel (self, self.model);
 	setsize (self, self.mins, self.maxs);

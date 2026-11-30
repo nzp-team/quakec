@@ -53,15 +53,11 @@ void () W2_Frame_Update =
 
 // note: call whenever weapon frames are called!
 
+	if (WepDef_WeaponSecondaryModelIsAttachment(self.weapon))
+		return;
+
 	if (self.anim_weapon2_time > time)
 		return; //don't call every frame, if it is the animations will play too fast
-
-	// Weapons where their secondary model is an attachment (e.g. scoped kar, ballistic knife, etc.)
-	// should update the second frame in time with the first, always.
-	if (WepDef_WeaponSecondaryModelIsAttachment(self.weapon)) {
-		self.weapon2frame = self.weaponframe;
-		return;
-	}
 	
 	self.anim_weapon2_time = time + self.weapon2_animduration;
 
@@ -119,7 +115,10 @@ void () W_Frame_Update =
 	//if (IsDualWeapon(self.weapon))
 	//	W2_Frame_Update();
 	
-	self.anim_weapon_time = time + self.weapon_animduration;
+	if (self.weapon_anim_type == UNDERBARREL || (self.weapon_anim_type == FIRE && self.weapon_burst_count > 0))
+		self.anim_weapon_time += self.weapon_animduration;
+	else
+		self.anim_weapon_time = time + self.weapon_animduration;
 
 	if (self.weaponframe != self.weaponframe_end)
 	{   // continue an animation
@@ -130,13 +129,7 @@ void () W_Frame_Update =
 		    self.weaponframe = self.weaponframe + 1;
         }
 
-		if (self.weaponmodel == "models/weapons/kar/v_kar.mdl" && (self.weapon == W_KAR_SCOPE ||  self.weapon == W_HEADCRACKER))
-		{
-			self.weapon2model = "models/weapons/kar/v_karscope.mdl";
-			self.weapon2frame = self.weaponframe;
-			//self.weapon2skin = self.weaponskin;
-		}
-		else if (self.weaponmodel == "progs/VModels/v_knife.mdl" || self.weaponmodel == "models/machines/v_perk.mdl") {
+		if (self.weaponmodel == "progs/VModels/v_knife.mdl" || self.weaponmodel == "models/machines/v_perk.mdl") {
 			self.weapon2model = "";
 		}
 
@@ -159,10 +152,8 @@ void () W_Frame_Update =
 			nzp_rumble(self, 1000, 1200, 75);
 		}
 
-		if (self.betty_state == BETTY_PRIMING && self.weaponframe == 9) {
-			Sound_PlaySound(self, "sounds/weapons/grenade/prime.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
-			nzp_rumble(self, 1000, 1200, 75);
-		}
+		Equipment_Frame();
+
 		return;
 	}
 	else
@@ -188,7 +179,9 @@ float(string path) model_should_hide_weapon2 =
 {
 	switch(path) {
 		case "models/weapons/grenade/v_grenade.mdl":
+		case "models/weapons/grenade/v_sticky.mdl":
 		case "models/weapons/grenade/v_betty.mdl":
+		case "models/weapons/monkey/v_monkey.mdl":
 		case "models/weapons/knife/v_bowie.mdl":
 		case "models/weapons/knife/v_knife.mdl":
 		case "models/weapons/morphine/v_morphine.mdl":
@@ -216,6 +209,8 @@ void Set_W_Frame (float startframe, float endframe, float duration, float funcca
 	}
 
 	if (side == S_RIGHT || side == S_BOTH) {
+		if (animtype != GRENADE)
+			Betty_Clear();
 		self.weaponframe = startframe;
 		self.weaponframe_end = endframe;
 		self.animend = endanimfunc;
@@ -223,6 +218,8 @@ void Set_W_Frame (float startframe, float endframe, float duration, float funcca
 		self.weapon_anim_type = animtype;
 		self.new_anim_stop = dontstartnew;
 		self.weapon_animduration = math;
+		if (animtype == UNDERBARREL)
+			self.anim_weapon_time = time + math;
 		self.anim_reversed = reversed;
 	}
 	if (side == S_LEFT || side == S_BOTH) {
@@ -247,8 +244,8 @@ void Set_W_Frame (float startframe, float endframe, float duration, float funcca
 
 			if (model_should_hide_weapon2(set_model) == true) {
 				self.weapon2model = "";
-			} else if (self.weapon == W_KAR_SCOPE) {	
-				self.weapon2model = "models/weapons/kar/v_karscope.mdl";
+			} else if (WepDef_WeaponSecondaryModelIsAttachment(self.weapon) && set_model == GetWeaponModel(self.weapon, 0)) {
+				self.weapon2model = GetWeapon2Model(self.weapon, self.has_bowie_knife);
 			} else if (IsDualWeapon(self.weapon)) {	
 				self.weapon2model = GetLeftWeaponModel(self.weapon); 
 			}

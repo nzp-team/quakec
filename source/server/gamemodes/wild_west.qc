@@ -44,8 +44,6 @@ void() Gamemode_WW_Init =
 
     precache_sound("sounds/modes/wildwest/intro.wav");
     precache_sound("sounds/modes/wildwest/lose.wav");
-    precache_sound("sounds/modes/wildwest/nuke.wav");
-    precache_sound("sounds/modes/wildwest/free_perk.wav");
 
     precache_model(GetWeaponModel(W_357, false));
     precache_extra(W_357);
@@ -53,6 +51,12 @@ void() Gamemode_WW_Init =
     precache_extra(W_SAWNOFF);
 
     game_modifiers.gameplay.powerups.powerup_free_perk.enabled = true;
+
+    game_modifiers.gameplay.powerups.powerup_free_perk.disabled_before_round = 0;
+    game_modifiers.gameplay.powerups.powerup_free_perk.chance_to_allow_in_rotation = 1;
+
+    game_modifiers.gameplay.powerups.powerup_nuke.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_nuke.voiceover, "sounds/modes/wildwest/kaboom.wav");
+    game_modifiers.gameplay.powerups.powerup_free_perk.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_free_perk.voiceover, "sounds/modes/wildwest/free_perk.wav");
 };
 
 void() Gamemode_WW_NukeDrop =

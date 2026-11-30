@@ -107,6 +107,7 @@ float global_trace_damage_multiplier;
 .float lastsound_time;
 string mappath;
 .float ads_toggle;
+#define MAX_CLIENT_SLOTS 16 // Vril MAX_SCOREBOARD, client edicts are numbered 1 through 16.
 float player_count;
 .string fog;		// used for hacking in changing fog from world.fog for legacy maps
 
@@ -195,6 +196,7 @@ void (float shotcount, float sprd, float Damage, float side) FireTrace;
 .float health_was_very_low;
 .float progress_bar;
 .float progress_bar_time;
+.float progress_bar_start;
 .float progress_bar_percent;
 .float weaponbk;
 .float tierbk;
@@ -227,6 +229,7 @@ void (float shotcount, float sprd, float Damage, float side) FireTrace;
 #define SEMIACTION_MELEE		16
 #define SEMIACTION_WAYPOINT		32
 #define SEMIACTION_WEAPONSWAP	64
+#define SEMIACTION_TACTICAL		128
 
 // Semi-automatic actions (requires button release)
 .float semi_actions;
@@ -242,6 +245,8 @@ var struct guninventory_struct
 	float 	weapon_reserve;
 	float 	weapon_skin;
 	float 	weapon_tier;
+	float	launcher_loaded;
+	float	launcher_reserve;
 	float 	weapon_need_load;
 	float 	is_mulekick_weapon;
 };
@@ -264,14 +269,76 @@ var struct guninventory_struct
 .float knife_delay;
 .float has_bowie_knife;
 
-//Grenades
-.float grenades;
-.float pri_grenade_state;
+#define MAX_PLAYER_EQUIPMENT 4
+#define EQUIPMENT_SLOT_FRAG 0
+#define EQUIPMENT_SLOT_BETTY 1
+#define EQUIPMENT_SLOT_MONKEY 2
+#define EQUIPMENT_SLOT_UNDERBARREL 3
+
+#define EQUIPMENT_FRAG 1
+#define EQUIPMENT_BETTY 2
+#define EQUIPMENT_MONKEY 3
+#define EQUIPMENT_STICKY 4
+#define EQUIPMENT_UNDERBARREL 5
+#define UNDERBARREL_MAX_RESERVE 8
+
+#define EQUIPMENT_READY 1
+#define EQUIPMENT_PRIMING 2
+#define EQUIPMENT_HOLDING 3
+#define EQUIPMENT_RELEASING 4
+#define EQUIPMENT_DRAWING 5
+
+#define EQUIPMENT_INPUT_GRENADE 1
+#define EQUIPMENT_INPUT_TACTICAL 2
+
+#define EQUIPMENT_ALLOWED 2
+#define EQUIPMENT_SUPPORTED 16
+#define EQUIPMENT_UNDERBARREL_HINT 32
+#define EQUIPMENT_UNDERBARREL_ACTIVE 64
+#define EQUIPMENT_SELECT_IMPULSE 40
+
+var struct equipmentinventory_struct
+{
+	float item_id;
+	float count;
+};
+
+var struct equipmentaction_struct
+{
+	float item_id;
+	float state;
+	float input;
+};
+
+.equipmentinventory_struct equipment[MAX_PLAYER_EQUIPMENT];
+.equipmentaction_struct equipment_action;
+.float equipment_selected;
+.float equipment_hud[MAX_PLAYER_EQUIPMENT];
+
 .float bk_nade;
 .float grenade_delay;
-.float secondary_grenades;
-.float primary_grenades;
 .float throw_delay;
+.float lure_range;
+.float bolt_taunt_until;
+.entity lure_next;
+.float monkey_waiting;
+.float monkey_check_zone;
+
+void() Lure_UpdateTargets;
+void() Monkey_Precache;
+void(entity bomb) Monkey_Hurt;
+
+float(float weapon_id) Equipment_WeaponSlot;
+float(entity player, float weapon_id) Equipment_CanReceive;
+float(float slot) Equipment_MaxAmmo;
+void() Equipment_SendNames;
+void() Equipment_Reset;
+void(float delay) Equipment_Finish;
+void(entity player, float new_round) Equipment_Refill;
+void() Equipment_UpdateHUD;
+float() Equipment_HoldFrame;
+void() Equipment_Frame;
+void() Betty_Clear;
 
 //weapon frames
 void Set_W_Frame (float startframe, float endframe, float duration, float funccalledin, float animtype, void(optional float t) endanimfunc, string set_model, float dontstartnew, float side, float lock_viewmodel);
@@ -513,6 +580,7 @@ float crandom();
 #define PERK_STAMINUP_DEFAULT_MODEL		"models/machines/quake_scale/staminup.mdl"
 #define PERK_DEADSHOT_DEFAULT_MODEL		"models/machines/quake_scale/deadshot.mdl"
 #define PERK_MULEKICK_DEFAULT_MODEL		"models/machines/quake_scale/mulekick.mdl"
+#define PERK_CHERRY_DEFAULT_MODEL 		"models/machines/hl_scale/cherry.mdl"
 
 float isPowerOn;
 float num_power_switches;
@@ -529,8 +597,11 @@ float activated_power_switches;
 .float perk_requires_power_solo;
 .float perk_requires_power_coop;
 
+void(entity player) Wunderfizz_Disconnect;
+
 // Mystery Box
-#define MAX_BOX_WEAPONS 		28
+#define MAX_MB1_WEAPONS		28
+#define MAX_BOX_WEAPONS		(MAX_MB1_WEAPONS + 4)
 
 .float 	boxstatus;
 .entity boxweapon;
@@ -580,8 +651,7 @@ float has_zone_file;
 
 #ifdef FTE
 
-.float x2_icon;
-.float insta_icon;
+.float powerup_icons;
 .string	Weapon_Name;
 .string	useprint_touch;
 
@@ -589,9 +659,15 @@ float has_zone_file;
 
 .string powerup_vo;
 float instakill_finished;
-float insta_blink;
+float bonfire_sale_finished;
 float x2_finished;
-float x2_blink;
+
+.float death_machine_finished;
+.float death_machine_spin;
+.string death_machine_sound;
+.float death_machine_sound_end;
+void() DeathMachine_Stop;
+
 float total_windows_down;
 float total_powerup_points;
 float powerup_score_threshold;
@@ -757,18 +833,25 @@ waypoint_ai waypoints[MAX_WAYPOINTS];
 
 // MARK: Equipment
 
-#define BETTY_READY 1
-#define BETTY_PRIMING 2
-#define BETTY_HOLDING 3
-#define BETTY_PLACING 4
-#define BETTY_DRAWING 5
-
-.float betty_state;
-.float betty_attack_released;
-
 .entity tossback_grenade;
 .entity grenade_pickup_trigger;
 
 .float equipment_state;
 .float grenade_returning;
 .float equipment_attack_latched;
+
+// Map inventory and crafting
+void() Inventory_Load;
+void() Inventory_ResetClient;
+void() Inventory_SendUpdates;
+void(entity player) Inventory_ReleaseParts;
+float() Craft_UpdateHold;
+void() Craft_Stop;
+
+// Persistent player storage
+void() Bank_ResetClient;
+void() Bank_ReceiveBalance;
+float() Bank_SetBalance;
+
+void() Locker_ResetClient;
+void() Locker_ReceiveWeapon;

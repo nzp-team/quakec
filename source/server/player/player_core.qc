@@ -418,15 +418,34 @@ void(entity who, float preferred_stance, float play_animation) Player_SetStance 
 	}
 }
 
+void() Player_UpdateViewHeight =
+{
+	self.changestance = self.view_ofs_z != self.new_ofs_z;
+	if (self.view_ofs_z > self.new_ofs_z)
+		self.view_ofs_z--;
+	else if (self.view_ofs_z < self.new_ofs_z)
+		self.view_ofs_z++;
+
+	if (self.view_ofs_z > 32) {
+		self.view_ofs_z = 32;
+		self.changestance = false;
+	}
+};
+
 //
-// Player_InitiateProgressBar(who, duration)
+// Player_InitiateProgressBar(who, duration, label)
 // Kicks-off progress bar for the server to interpret
 // and render on the client side.
 //
-void(entity who, float duration) Player_InitiateProgressBar =
+void(entity who, float duration, string label) Player_InitiateProgressBar =
 {
 	who.progress_bar_time = duration;
-	who.progress_bar = who.progress_bar_time + time;
+	who.progress_bar_start = time;
+	who.progress_bar_percent = 0;
+	who.progress_bar = 1;
+	msg_entity = who;
+	WriteByte(MSG_ONE, SVC_PROGRESSLABEL);
+	WriteString(MSG_ONE, label);
 };
 
 //
@@ -435,7 +454,7 @@ void(entity who, float duration) Player_InitiateProgressBar =
 //
 void(entity who) Player_RemoveProgressBar =
 {
-	who.progress_bar = who.progress_bar_time = who.progress_bar_percent = 0;
+	who.progress_bar = who.progress_bar_start = who.progress_bar_time = who.progress_bar_percent = 0;
 };
 
 //
@@ -445,11 +464,12 @@ void(entity who) Player_RemoveProgressBar =
 void() Player_UpdateProgressBar =
 {
 	if (self.progress_bar_time) {
-		float progress_bar_remaining = self.progress_bar - time;
-		self.progress_bar_percent = invertfloat(progress_bar_remaining / self.progress_bar_time);
-
-		if (self.progress_bar_percent >= 0.95)
+		if (time > self.progress_bar_start + self.progress_bar_time) {
 			Player_RemoveProgressBar(self);
+			return;
+		}
+		self.progress_bar_percent = clamp((time - self.progress_bar_start) / self.progress_bar_time, 0, 1);
+		self.progress_bar = 1 + floor(100 * self.progress_bar_percent);
 	}
 };
 
@@ -520,6 +540,7 @@ float(entity who) Player_GetNumPerks =
     if (who.perks & 0x20) num_perks++;
     if (who.perks & 0x40) num_perks++;
     if (who.perks & 0x80) num_perks++;
+    if (who.perks & P_CHERRY) num_perks++;
 	return num_perks;
 };
 
@@ -689,7 +710,7 @@ void() PlayerJump =
 
 void(float override) JumpCheck =
 {
-	if (self.map_control_flags & PLAYER_CONTROL_FROZEN)
+	if (self.movetype == MOVETYPE_NOCLIP || self.map_control_flags & PLAYER_CONTROL_FROZEN)
 		return;
 
 #ifndef FTE
@@ -712,8 +733,16 @@ void(float override) JumpCheck =
 }
 
 
+void() EndGame_UpdateClient;
+
 void() PlayerPreThink =
 {
+	if (in_endgame_sequence) {
+		if (self.classname == "player" || self.is_spectator)
+			EndGame_UpdateClient();
+		return;
+	}
+
 	if (self.downed) {
 		self.maxspeed = 30;
 	} else {
@@ -780,14 +809,14 @@ void() PlayerPreThink =
 	}
 	if (self.is_spectator)
 	{
-		self.betty_state = 0;
-		self.equipment_state = 16 + self.pri_grenade_state;
+		self.equipment_action.item_id = self.equipment_action.state = 0;
+		Equipment_UpdateHUD();
 		self.movetype = MOVETYPE_NOCLIP;
 		return;
 	}
 	Player_ApplyMapControls();
 	
-	if (cvar("waypoint_mode")) {
+	if (waypoint_mode) {
 		Waypoint_Logic();
 	} else {
 		WeaponCore_ClientLogic();
@@ -828,8 +857,15 @@ void() PlayerPreThink =
 };
 
 float player_trace_time;
+void() PU_UpdateHUD;
+
 void() PlayerPostThink =
 {
+	Inventory_SendUpdates();
+	PU_UpdateHUD();
+
+	if (in_endgame_sequence)
+		return;
 
 #ifdef FTE
 
@@ -1018,6 +1054,9 @@ void() PlayerPostThink =
 	}
 
 	Gamemode_PlayerPostThink();
+	if (WepDef_WeaponSecondaryModelIsAttachment(self.weapon))
+		self.weapon2frame = self.weaponframe;
+	Equipment_UpdateHUD();
 
 	// check if we need to update zones
 	Zoning_UpdateAllZones(false);
@@ -1035,7 +1074,10 @@ void() ClientKill = {};
 
 //called when a client connects to the server
 void() ClientConnect =
-{	
+{
+	Bank_ResetClient();
+	Locker_ResetClient();
+	Inventory_ResetClient();
 	if(cvar("developer") || player_count > 1) {
 		bprint(PRINT_HIGH, self.netname); //print player name
 		bprint(PRINT_HIGH, " connected.\n");
@@ -1201,19 +1243,7 @@ void() PlayerSpawn =
 	self.stance = PLAYER_STANCE_STAND;
 	self.new_ofs_z = self.view_ofs_z;
 	self.oldz = self.origin_z;
-	self.grenades = self.grenades | 1;  // add frag grenades to player inventory
-	
-	if (rounds)
-		self.primary_grenades = 2;
-	else
-		self.primary_grenades = 0; 		// start off without grenades
-		
-	self.betty_state = 0;
-	self.tossback_grenade = world;
-	self.grenade_returning = false;
-	self.equipment_attack_latched = 0;
-	self.pri_grenade_state = 0; 		// defines that frag grenades are for player first, not betty
-	self.secondary_grenades = -1;		// shows that we both don't have betties AND shouldn't draw the image onscreen
+	Equipment_Reset();
 
 	// Assign the Player starting points.
 	if (rounds > 6) {
@@ -1335,7 +1365,9 @@ void() PutClientInServer =
 		bprint(PRINT_HIGH, " has joined the game.\n");
 	}
 	
-	if (spawn_time > time || !rounds) {
+	if (in_endgame_sequence) {
+		SpectatorSpawn();
+	} else if (spawn_time > time || !rounds) {
 		PlayerSpawn();
 
 		// BO2 starts players with 500 points per selected round.
@@ -1390,6 +1422,9 @@ void() ClientDisconnect =
 	bprint(PRINT_HIGH, " has left the game.\n");
 	player_count--;
 	UpdatePlayerCount(player_count);
+	DeathMachine_Stop();
+	Wunderfizz_Disconnect(self);
+	Inventory_ReleaseParts(self);
 	Player_CleanupReviveOnDisconnect(self);
 	Player_ClearMapControls(self);
 	

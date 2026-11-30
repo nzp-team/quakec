@@ -185,6 +185,9 @@ float(float id) PU_IsEnabled =
 		case PU_FREEPERK: return game_modifiers.gameplay.powerups.powerup_free_perk.enabled;
 		case PU_UPGRADEWEAPON: return game_modifiers.gameplay.powerups.powerup_weapon_upgrade.enabled;
 		case PU_BONUSPOINTS: return game_modifiers.gameplay.powerups.powerup_bonus_points.enabled;
+		case PU_FIRESALE: return game_modifiers.gameplay.powerups.powerup_fire_sale.enabled;
+		case PU_BONFIRESALE: return game_modifiers.gameplay.powerups.powerup_bonfire_sale.enabled;
+		case PU_DEATHMACHINE: return game_modifiers.gameplay.powerups.powerup_death_machine.enabled;
 	}
 
 	return false;
@@ -412,7 +415,7 @@ void() PU_Nuke =
 void() PU_InstaKill =
 {
 	instakill_finished = time + game_modifiers.gameplay.powerups.powerup_instakill.duration;
-	other.insta_icon = true;
+	other.powerup_icons |= PU_ICON_INSTAKILL;
 };
 
 //
@@ -422,7 +425,7 @@ void() PU_InstaKill =
 void() PU_DoublePoints =
 {
 	x2_finished = time + game_modifiers.gameplay.powerups.powerup_double_points.duration;
-	other.x2_icon = true;
+	other.powerup_icons |= PU_ICON_DOUBLEPOINTS;
 };
 
 //
@@ -705,6 +708,91 @@ float() PU_BonusPointsRequirement =
 }
 
 //
+// PU_FireSaleRequirement()
+// Requirements for Fire Sale Power-Up.
+//
+float() PU_FireSaleRequirement =
+{
+	if (game_modifiers.gameplay.powerups.powerup_fire_sale.enabled == false)
+		return false;
+
+	if (rounds < game_modifiers.gameplay.powerups.powerup_fire_sale.disabled_before_round)
+		return false;
+
+	if (!mystery_box_count)
+		return false;
+
+	if (mystery_box_count > 1 && mystery_box_move_count < game_modifiers.gameplay.powerups.powerup_fire_sale.mystery_box_move_requirement)
+		return false;
+
+	if (random() >= game_modifiers.gameplay.powerups.powerup_fire_sale.chance_to_allow_in_rotation)
+		return false;
+
+	return true;
+}
+
+//
+// PU_BonfireSaleRequirement()
+// Requirements for Bonfire Sale Power-Up.
+//
+float() PU_BonfireSaleRequirement =
+{
+	if (game_modifiers.gameplay.powerups.powerup_bonfire_sale.enabled == false)
+		return false;
+
+	if (rounds < game_modifiers.gameplay.powerups.powerup_bonfire_sale.disabled_before_round)
+		return false;
+
+	if (find(world, classname, "perk_pap") == world)
+		return false;
+
+	if (random() >= game_modifiers.gameplay.powerups.powerup_bonfire_sale.chance_to_allow_in_rotation)
+		return false;
+
+	return true;
+}
+
+//
+// PU_DeathMachineRequirement()
+// Check power, solo revive purchases and current holders.
+//
+float() PU_DeathMachineRequirement =
+{
+	if (!game_modifiers.gameplay.powerups.powerup_death_machine.enabled || rounds < game_modifiers.gameplay.powerups.powerup_death_machine.disabled_before_round)
+		return false;
+
+	if (game_modifiers.gameplay.powerups.powerup_death_machine.power_or_quick_revive_required && num_power_switches && !isPowerOn) {
+		if (player_count != 1)
+			return false;
+		entity machine = find(world, classname, "perk_revive");
+		while (machine && !machine.perk_purchase_count)
+			machine = find(machine, classname, "perk_revive");
+		if (!machine)
+			return false;
+	}
+
+	entity player = find(world, classname, "player");
+	while (player) {
+		if (player.death_machine_finished > time)
+			return false;
+		player = find(player, classname, "player");
+	}
+	return random() < game_modifiers.gameplay.powerups.powerup_death_machine.chance_to_allow_in_rotation;
+};
+
+//
+// PU_DeathMachine()
+// Give the temporary weapon to the player who collected it.
+//
+void() PU_DeathMachine =
+{
+	entity pickup = self;
+	self = other;
+	DeathMachine_Equip();
+	self = pickup;
+};
+
+//
 // PU_MaxAmmo()
 // Max Ammo Power-Up Function
 //
@@ -721,20 +809,22 @@ void() PU_MaxAmmo =
 			// Fill all weapons
 			for (float i = 0; i < MAX_PLAYER_WEAPONS; i++) {
 				players.weapons[i].weapon_reserve = getWeaponAmmo(players.weapons[i].weapon_id);
+				if (players.weapons[i].weapon_id == W_SKULL)
+					players.weapons[i].launcher_reserve = UNDERBARREL_MAX_RESERVE;
 
 				// Some game configurations support also filling the magazine..
 				if (game_modifiers.gameplay.powerups.powerup_max_ammo.fills_magazine) {
 					players.weapons[i].weapon_magazine = getWeaponMag(players.weapons[i].weapon_id);
+
+					if (players.weapons[i].weapon_id == W_SKULL)
+						players.weapons[i].launcher_loaded = 1;
 
 					if (IsDualWeapon(players.weapons[i].weapon_id)) {
 						players.weapons[i].weapon_magazine_left = getWeaponMag(players.weapons[i].weapon_id);
 					}
 				}
 			}
-			// Give Grenades
-			players.primary_grenades = 4;
-			// Give Betties
-			if (players.grenades & 2) players.secondary_grenades = 2;
+			Equipment_Refill(players, false);
 		} else {
 			// Reset shots fired, fill 2 mags into reserve.
 			players.teslacount = 0;
@@ -759,110 +849,77 @@ void() PU_MaxAmmo =
 //
 void() PU_FreePerk =
 {
-	entity players;
-	entity tempe;
+	entity powerup = self;
+	float gun_game = cvar("sv_gamemode") == GAMEMODE_GUNGAME;
 
-	self.oldmodel = "sounds/machines/perk_drink.wav";
-	self.weapon2model = "models/machines/v_perk.mdl";
-	self.weapon_animduration = 0;
-	self.weapon2_animduration = 31;
-	
-	players = find(world, classname, "player");
+	powerup.oldmodel = "sounds/machines/perk_drink.wav";
+	powerup.weapon2model = "models/machines/v_perk.mdl";
+	powerup.weapon_animduration = 0;
+	powerup.weapon2_animduration = 31;
 
-	while(players) {
+	float allowed_perks = 0;
+	for (float i = 0; i < 9; i++) {
+		switch (game_modifiers.gameplay.powerups.powerup_free_perk.allowed_perksacola[i]) {
+			case "quickrevive": allowed_perks |= P_REVIVE; break;
+			case "juggernog": allowed_perks |= P_JUG; break;
+			case "speedcola": allowed_perks |= P_SPEED; break;
+			case "doubletap": allowed_perks |= P_DOUBLE; break;
+			case "phdflopper": allowed_perks |= P_FLOP; break;
+			case "staminup": allowed_perks |= P_STAMIN; break;
+			case "deadshot": allowed_perks |= P_DEAD; break;
+			case "mulekick": allowed_perks |= P_MULE; break;
+			case "electriccherry": allowed_perks |= P_CHERRY; break;
+		}
+	}
+	if (gun_game)
+		allowed_perks &= ~P_MULE;
 
-		// don't to anything if any of these conditions is true
-		//  1. player is down
-		//  2. player has already all perks
-		//  3. player has all perks useful for Gun Game mode (all but mule kick)
-		if (players.downed || players.perks >= P_ALL || (cvar("sv_gamemode") == GAMEMODE_GUNGAME && players.perks >= P_ALL_GUNGAME)) {
-			players = find(players, classname, "player");
+	for (entity player = find(world, classname, "player"); player; player = find(player, classname, "player")) {
+		if (player.downed || player.health <= 0)
+			continue;
+
+		float owned = player.perks | player.style;
+		float available = allowed_perks & ~owned;
+
+		if (!available) {
+			if ((owned & P_ALL) != P_ALL && (!gun_game || (owned & P_ALL_GUNGAME) != P_ALL_GUNGAME))
+				Player_AddScore(player, game_modifiers.gameplay.powerups.powerup_free_perk.awarded_score_if_no_perk_obtained, true);
 			continue;
 		}
 
-		// Determine list of Perk-A-Colas we're allowed to give to this
-		// player.
-		float perks_can_give = 0;
+		float count = 0;
+		for (float i = 0; i < perk_bottles.length; i++) {
+			if (available & perk_bottles[i].perk)
+				count++;
+		}
 
-		for(float i = 0; i < 8; i++) {
-			if (game_modifiers.gameplay.powerups.powerup_free_perk.allowed_perksacola[i] == "")
+		float choice = clamp(floor(random() * count), 0, count - 1);
+		float perk = 0;
+		for (float i = 0; i < perk_bottles.length; i++) {
+			if (!(available & perk_bottles[i].perk))
+				continue;
+			if (choice-- == 0) {
+				perk = perk_bottles[i].perk;
 				break;
-
-			switch(game_modifiers.gameplay.powerups.powerup_free_perk.allowed_perksacola[i])
-			{
-				case "quickrevive":
-					if (!(players.perks & P_REVIVE))
-						perks_can_give |= P_REVIVE;
-					break;
-				case "juggernog":
-					if (!(players.perks & P_JUG))
-						perks_can_give |= P_JUG;
-					break;
-				case "speedcola":
-					if (!(players.perks & P_SPEED))
-						perks_can_give |= P_SPEED;
-					break;
-				case "doubletap":
-					if (!(players.perks & P_DOUBLE))
-						perks_can_give |= P_DOUBLE;
-					break;
-				case "phdflopper":
-					if (!(players.perks & P_FLOP))
-						perks_can_give |= P_FLOP;
-					break;
-				case "staminup":
-					if (!(players.perks & P_STAMIN))
-						perks_can_give |= P_STAMIN;
-					break;
-				case "deadshot":
-					if (!(players.perks & P_DEAD))
-						perks_can_give |= P_DEAD;
-					break;
-				case "mulekick":
-					if (!(players.perks & P_MULE))
-						perks_can_give |= P_MULE;
-					break;
 			}
 		}
 
-		// Potentially award points if the player cannot
-		// earn anything.
-		if (perks_can_give <= 0) {
-			Player_AddScore(players, game_modifiers.gameplay.powerups.powerup_free_perk.awarded_score_if_no_perk_obtained, true);
-			players = find(players, classname, "player");
+		if (perk == P_DOUBLE)
+			player.has_doubletap_damage_buff = true;
+
+		if (player.isBuying || player.style || player.weapon == W_DEATH) {
+			Perk_Apply(player, perk);
 			continue;
 		}
 
-
-		float perk_to_give = 0;
-		float found_perk_for_player = false;
-
-		while(!found_perk_for_player) {
-			float perk_rand = random();
-
-			if (perk_rand < (1/8) && (perks_can_give & P_REVIVE)) { self.sequence = 1; perk_to_give = P_REVIVE; }
-			else if (perk_rand < (2/8) && (perks_can_give & P_JUG)) { self.sequence = 2; perk_to_give = P_JUG; }
-			else if (perk_rand < (3/8) && (perks_can_give & P_SPEED)) { self.sequence = 3; perk_to_give = P_SPEED; }
-			else if (perk_rand < (4/8) && (perks_can_give & P_DOUBLE)) { self.has_doubletap_damage_buff = true; self.sequence = 4; perk_to_give = P_DOUBLE; }
-			else if (perk_rand < (5/8) && (perks_can_give & P_STAMIN)) { self.sequence = 5; perk_to_give = P_STAMIN; }
-			else if (perk_rand < (6/8) && (perks_can_give & P_FLOP)) { self.sequence = 6; perk_to_give = P_FLOP; }
-			else if (perk_rand < (7/8) && (perks_can_give & P_DEAD)) { self.sequence = 7; perk_to_give = P_DEAD; }
-			else if ((perks_can_give & P_MULE)) { self.sequence = 8; perk_to_give = P_MULE; }
-
-			if (perk_to_give != 0)
-				found_perk_for_player = true;
-		}
-
-		players.style = perk_to_give;
-		players.usedent = self;
-
-		tempe = self;
-		self = players;
+		powerup.sequence = Perk_BottleSkin(perk) + 1;
+		player.style = perk;
+		player.usedent = powerup;
+		self = player;
 		W_SprintStop();
+		self.isBuying = true;
 		DrinkPerk();
-		self = tempe;
-
-		players = find(players, classname, "player");
+		self = powerup;
 	}
 };
 
@@ -891,7 +948,8 @@ void() PU_WeaponUpgrade =
 		W_SprintStop();
         W_AimOut();
 		Weapon_AssignWeapon(0, EqualPapWeapon(current_weapon), 0, 0, current_weapon_tier + 1);
-		Weapon_SwapWeapons(true);
+		if (!self.death_machine_finished)
+			Weapon_SwapWeapons(true);
 		self = old_self;
 
 		players = find(players, classname, "player");
@@ -912,12 +970,66 @@ void() PU_BonusPoints =
 };
 
 //
+// PU_FireSale()
+// Fire Sale Power-Up Function.
+//
+void() PU_FireSale =
+{
+	MBOX_StartFireSale();
+};
+
+//
+// PU_BonfireSale()
+// Bonfire Sale Power-Up Function.
+//
+void() PU_BonfireSale =
+{
+	bonfire_sale_finished = time + game_modifiers.gameplay.powerups.powerup_bonfire_sale.duration;
+};
+
+//
 // PU_NullRequirement()
 // Power-Up has no requirements. Always return true.
 //
 float() PU_NullRequirement =
 {
 	return true;
+};
+
+//
+// PU_IconVisible(powerup_endtime)
+// Returns whether the timed Power-Up icon is visible.
+//
+float(float powerup_endtime) PU_IconVisible =
+{
+	float remaining = powerup_endtime - time;
+	if (remaining <= 0)
+		return false;
+
+	if (remaining >= 10)
+		return true;
+
+	float interval = remaining < 5 ? 0.2 : 0.4;
+	return !(floor(remaining / interval) & 1);
+};
+
+//
+// PU_UpdateHUD()
+// Refreshes the player's timed powerup icons.
+//
+void() PU_UpdateHUD =
+{
+	self.powerup_icons = 0;
+	if (PU_IconVisible(instakill_finished))
+		self.powerup_icons |= PU_ICON_INSTAKILL;
+	if (PU_IconVisible(x2_finished))
+		self.powerup_icons |= PU_ICON_DOUBLEPOINTS;
+	if (PU_IconVisible(fire_sale_finished))
+		self.powerup_icons |= PU_ICON_FIRESALE;
+	if (PU_IconVisible(bonfire_sale_finished))
+		self.powerup_icons |= PU_ICON_BONFIRESALE;
+	if (PU_IconVisible(self.death_machine_finished))
+		self.powerup_icons |= PU_ICON_DEATHMACHINE;
 };
 
 //
@@ -985,8 +1097,33 @@ void() PU_Init =
 					PU_BonusPoints,
 					PU_BonusPointsRequirement);
 
-	// Nuke requires an extra Precache
+	PU_AddToStruct(PU_FIRESALE,
+					game_modifiers.gameplay.powerups.powerup_fire_sale.model,
+					game_modifiers.gameplay.powerups.powerup_fire_sale.voiceover,
+					PU_FireSale,
+					PU_FireSaleRequirement);
+
+	PU_AddToStruct(PU_BONFIRESALE,
+					game_modifiers.gameplay.powerups.powerup_bonfire_sale.model,
+					game_modifiers.gameplay.powerups.powerup_bonfire_sale.voiceover,
+					PU_BonfireSale,
+					PU_BonfireSaleRequirement);
+
+	if (game_modifiers.gameplay.powerups.powerup_death_machine.enabled) {
+		DeathMachine_Precache();
+		PU_AddToStruct(PU_DEATHMACHINE,
+						game_modifiers.gameplay.powerups.powerup_death_machine.model,
+						game_modifiers.gameplay.powerups.powerup_death_machine.voiceover,
+						PU_DeathMachine,
+						PU_DeathMachineRequirement);
+	}
+
+	precache_model("models/machines/v_perk.mdl");
+	precache_sound("sounds/machines/perk_drink.wav");
+
+	// Additional Power-Up sounds
 	Modifiers_PrecacheSound(game_modifiers.gameplay.powerups.powerup_nuke.explosion_sfx);
+	Modifiers_PrecacheSound(game_modifiers.gameplay.powerups.powerup_fire_sale.music);
 
 	// Fill the array
 	PU_PopulateArray();
@@ -1103,6 +1240,12 @@ string(float powerup_id) PU_GetToast =
 		return game_modifiers.gameplay.powerups.powerup_weapon_upgrade.toast;
 	if (powerup_id == PU_BONUSPOINTS && game_modifiers.gameplay.powerups.powerup_bonus_points.show_toast)
 		return game_modifiers.gameplay.powerups.powerup_bonus_points.toast;
+	if (powerup_id == PU_FIRESALE && game_modifiers.gameplay.powerups.powerup_fire_sale.show_toast)
+		return game_modifiers.gameplay.powerups.powerup_fire_sale.toast;
+	if (powerup_id == PU_BONFIRESALE && game_modifiers.gameplay.powerups.powerup_bonfire_sale.show_toast)
+		return game_modifiers.gameplay.powerups.powerup_bonfire_sale.toast;
+	if (powerup_id == PU_DEATHMACHINE && game_modifiers.gameplay.powerups.powerup_death_machine.show_toast)
+		return game_modifiers.gameplay.powerups.powerup_death_machine.toast;
 
 	return "";
 };
@@ -1115,6 +1258,9 @@ void() PU_Touch =
 {
 	if (other.classname == "player")
 	{
+		if (self.walktype == PU_DEATHMACHINE && (other.downed || other.health <= 0 || other.is_spectator || other.firer || other.isBuying || other.equipment_action.item_id || other.weapon_anim_type == GRENADE || in_endgame_sequence))
+			return;
+
 		// Acquire sound
 		Sound_PlaySound(self.owner, game_modifiers.gameplay.powerups.sounds.pick_up, SOUND_TYPE_ENV_OBJECT, SOUND_PRIORITY_PLAYALWAYS);
 
@@ -1203,7 +1349,7 @@ void(vector where, float type) Spawn_Powerup =
 
 	if (type == -1)
 		type = PU_GetNextPowerUp();
-	if (type == -1)
+	if (type == -1 || (type == PU_DEATHMACHINE && !PU_IsEnabled(type)))
 		return;
 
 	// Move the Power-Up up a little to be near the player's

@@ -91,6 +91,20 @@ float(string params) Command_addmoney =
 }
 
 //
+// Command_set_bank_balance(params)
+// Sets the caller's saved balance for a bank on this map.
+//
+float(string params) Command_set_bank_balance =
+{
+	if (player_count > 1 && !cheats_have_been_activated) {
+		sprint(self, PRINT_HIGH, "set_bank_balance requires cheats in co-op.\n");
+		return COMMAND_FAILURE;
+	}
+
+	return Bank_SetBalance() ? COMMAND_SUCCESS : COMMAND_FAILURE;
+};
+
+//
 // Command_godmode()
 // Toggles God Mode.
 //
@@ -116,13 +130,6 @@ float(string params) Command_noclip =
 	if (player_count > 1 && cheats_have_been_activated == false) {
 		bprint(PRINT_HIGH, "Someone tried to issue No-Clip in a Co-Op match. Nice try!\n");
 		return COMMAND_FAILURE;
-	}
-
-	if (self.model == "") {
-		setmodel(self, "models/player.mdl");
-		setsize(self, VEC_HULL_MIN, VEC_HULL_MAX);
-	} else {
-		setmodel(self, "");
 	}
 
 	client_parse_override = false;
@@ -291,6 +298,7 @@ var struct {
     string                  command_description;
 } server_commands[] = {
     {"addmoney", Command_addmoney, true, "Usage: addmoney <point_value>\n  Gives `point_value` amount of points to the client who requested it.\n"},
+	{"set_bank_balance", Command_set_bank_balance, true, "Usage: set_bank_balance <amount> [bank_key]\n"},
     {"give", Command_give, true, "Usage: give <weapon number>\n  Gives `weapon` of index.\n"},
 	{"god", Command_godmode, false, "Toggles God Mode.\n"},
 	{"noclip", Command_noclip, false, "Toggles No Clip.\n"},
@@ -334,6 +342,17 @@ void(string command_string) SV_ParseClientCommand =
 
 	// Grab the command string
 	string command = argv(0);
+	if (command == "bank_balance") {
+		client_parse_override = true;
+		Bank_ReceiveBalance();
+		return;
+	}
+
+	if (command == "locker_weapon") {
+		client_parse_override = true;
+		Locker_ReceiveWeapon();
+		return;
+	}
 
 	// Check for 'say' prefix (`cl_chatmode 2` will append it
 	// to everything unregistered by the client). Re-tokenize

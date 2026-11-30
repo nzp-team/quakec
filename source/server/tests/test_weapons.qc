@@ -331,6 +331,7 @@ void() Test_MysteryBox_MarkTwoIsOptIn =
 {
 	Test_Assert(!MBOX_WeaponAllowedByDefault(true, W_RAYMK2), "Allow mode enabled an omitted Mark II!");
 	Test_Assert(!MBOX_WeaponAllowedByDefault(false, W_RAYMK2), "Deny mode enabled an omitted Mark II!");
+	Test_Assert(!MBOX_WeaponAllowedByDefault(true, W_STICKY) && !MBOX_WeaponAllowedByDefault(false, W_STICKY), "Omitting the sticky grenade must keep it out of the box");
 	Test_Assert(MBOX_WeaponAllowedByDefault(false, W_COLT), "Deny mode failed to enable an omitted normal weapon!");
 };
 

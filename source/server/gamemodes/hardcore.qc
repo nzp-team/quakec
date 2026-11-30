@@ -29,6 +29,12 @@ void() Gamemode_Hardcore_Init =
 {
 	game_modifiers.gameplay.perksacola.perk_purchase_limit = 2;
 	game_modifiers.gameplay.global.all_items_cost_multiplier = 1.5;
+
+	game_modifiers.gameplay.powerups.powerup_nuke.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_nuke.voiceover, "sounds/modes/hardcore/kaboom.wav");
+	game_modifiers.gameplay.powerups.powerup_instakill.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_instakill.voiceover, "sounds/modes/hardcore/insta_kill.wav");
+	game_modifiers.gameplay.powerups.powerup_double_points.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_double_points.voiceover, "sounds/modes/hardcore/double_points.wav");
+	game_modifiers.gameplay.powerups.powerup_carpenter.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_carpenter.voiceover, "sounds/modes/hardcore/carpenter.wav");
+	game_modifiers.gameplay.powerups.powerup_max_ammo.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_max_ammo.voiceover, "sounds/modes/hardcore/max_ammo.wav");
 };
 
 void() Gamemode_Hardcore_Frame =

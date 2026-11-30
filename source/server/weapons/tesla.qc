@@ -35,7 +35,7 @@ void() tesla_spark_think =
 {
     float prev_frame = self.frame;
     while(self.frame == prev_frame) {
-        self.frame = rint(random()*3);
+        self.frame = floor(random() * 3);
     }
 	if(self.ltime < time) {
 		remove(self);
@@ -297,8 +297,8 @@ void() W_FireTesla =
     entity hit_ent = trace_ent;
 
     if (hit_ent.classname == "func_button"){
-        if (Damage_ElligibleWeaponForBrushDamage(FUNC_ALLOW_ELECTRIC, hit_ent, self.owner)){
-            Damage_HurtBrushEntity(hit_ent, self.owner, hit_ent.max_health);
+        if (Damage_ElligibleWeaponForBrushDamage(FUNC_ALLOW_ELECTRIC, hit_ent, self)){
+            Damage_HurtBrushEntity(hit_ent, self, hit_ent.max_health);
         }
     }
 

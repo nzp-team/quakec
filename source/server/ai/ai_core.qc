@@ -92,11 +92,10 @@ entity(entity blarg) find_new_enemy =
 	best_target = world;
 
 	if (blarg.classname == "ai_zombie" || blarg.classname == "ai_dog") {
-		// Monkey Bomb (TODO -- if multiple, target first one thrown)
-		targets = find(world, classname, "monkey_bomb");
-		if (targets != world && blarg.classname != "ai_dog") {
-			best_target = targets;
-			return best_target;
+		if (blarg.classname == "ai_zombie") {
+			best_target = Lure_FindTarget(blarg);
+			if (best_target != world)
+				return best_target;
 		}
 
 		// Now, try and find a viable player
@@ -676,8 +675,10 @@ float(vector where) nearby =
 
 void(float dist) Window_Walk =
 {
-	if(self.reload_delay < time)
+	if (self.reload_delay < time) {
 		Respawn();
+		return;
+	}
 	
 	if(self.hop_step == 0)//following path corners
 	{		
@@ -687,12 +688,14 @@ void(float dist) Window_Walk =
 			{
 				bprint(PRINT_HIGH, "Error: Outside zombie spawn point has no target.\n");
 				Respawn();
+				return;
 			}
 			self.goalentity = find(world,targetname, self.target);
 			if(!self.goalentity)
 			{
 				bprint(PRINT_HIGH, "Error: Outside zombie spawn point target does not exist.\n");
 				Respawn();
+				return;
 			}
 		}
 		
@@ -867,6 +870,7 @@ void(float dist) Window_Walk =
 			self.outside = 2;
 			self.chase_time = 0;
 			self.hop_step = 0;
+			self.reload_delay = time + 30;
 		}
 		else return;
 	}
@@ -901,6 +905,11 @@ void() AI_ResetPath =
 
 void(float dist) Window_Hop =
 {
+	if (self.hop_step != 6 && self.reload_delay < time) {
+		Respawn();
+		return;
+	}
+
 	if(self.hop_step == 0) {
 		if(self.goalentity.box1owner == self) {//we're at center box.
 			self.hop_step = 4;
@@ -974,12 +983,19 @@ void(float dist) Window_Hop =
 	}
 }
 
+vector(entity target) AI_TargetOrigin =
+{
+	if (target.lure_range)
+		return Lure_TargetOrigin(target, self.classname == "ai_zombie" ? self : world);
+	return nzp_pathfind_target_origin(target);
+};
+
 float() TryWalkToEnemy =
 {
 	if (time < self.path_direct_retry_time)
 		return 0;
 
-	float TraceResult = nzp_can_walk_to_enemy(self);
+	float TraceResult = nzp_can_walk_to_enemy(self, AI_TargetOrigin(self.enemy));
 
 	if (TraceResult == 1) {
 		self.goalentity = self.enemy;
@@ -1007,7 +1023,7 @@ float(entity target, optional float keep_route) AI_PathfindTarget =
 	if (self.classname == "ai_dog" && target.classname == "player" && target.health <= 0)
 		return 0;
 
-	return Do_Pathfind_psp(self, target, keep_route);
+	return Do_Pathfind_psp(self, target, keep_route, false, AI_TargetOrigin(target));
 }
 
 float(string target_class, entity rejected) AI_FindReachableTarget =
@@ -1067,7 +1083,7 @@ float(optional float keep_route) PathfindToEnemy =
 		}
 	}
 
-	if (path_result == 0 && self.classname == "ai_zombie") {
+	if (path_result == 0 && self.classname == "ai_zombie" && !self.enemy.lure_range) {
 		entity rejected = self.enemy;
 		float old_retry = self.path_direct_retry_time;
 		self.path_direct_retry_time = 0;
@@ -1095,13 +1111,13 @@ float(optional float keep_route) PathfindToEnemy =
 		self.path_lookahead_time = 0;
 
 	self.path_status = path_result;
-	self.path_goal_origin = nzp_pathfind_target_origin(self.enemy);
+	self.path_goal_origin = AI_TargetOrigin(self.enemy);
 	self.path_goal_enemy = self.enemy;
 	self.path_target_update_time = time + 0.5 + ((int)self & 3) * 0.05;
 
 	if (path_result >= 1) {
 		if (!kept_route) {
-			self.goaldummy.origin = Get_First_Waypoint(self, self.origin, VEC_HULL_MIN, VEC_HULL_MAX);
+			self.goaldummy.origin = Get_First_Waypoint(self, self.origin, VEC_HULL_MIN, VEC_HULL_MAX, AI_TargetOrigin(self.enemy));
 			setorigin(self.goaldummy, self.goaldummy.origin);
 			self.goalentity = self.goaldummy;
 		}
@@ -1122,6 +1138,8 @@ float(optional float keep_route) PathfindToEnemy =
 float() AI_PathTargetDistance =
 {
 	vector movement = self.enemy.origin - self.path_goal_origin;
+	if (self.enemy.lure_range)
+		movement = AI_TargetOrigin(self.enemy) - self.path_goal_origin;
 
 	if (self.enemy.classname == "player" && !(self.enemy.flags & FL_ONGROUND))
 		movement_z = 0;
@@ -1143,7 +1161,7 @@ void() NextPathfindToEnemy {
 	}
 
 	self.path_lookahead_time = 0;
-	setorigin(self.goaldummy, Get_Next_Waypoint(self, self.origin, VEC_HULL_MIN, VEC_HULL_MAX));
+	setorigin(self.goaldummy, Get_Next_Waypoint(self, self.origin, VEC_HULL_MIN, VEC_HULL_MAX, AI_TargetOrigin(self.enemy)));
 	self.goalentity = self.goaldummy;
 	self.chase_time = time + 7;
 }
@@ -1188,15 +1206,10 @@ void(float dist) Inside_Walk = {
 		if(self.enemy_timeout < time || self.enemy == world || self.enemy.downed == true) {
 			self.enemy_timeout = time + 5;
 			self.enemy = find_new_enemy(self);
-
-			if (self.classname == "ai_zombie" && self.enemy.classname == "player" && self.enemy != self.path_goal_enemy) {
-				self.path_direct_retry_time = 0;
-				PathfindToEnemy();
-			}
 		}
 	}
 
-	if (self.classname == "ai_zombie" && self.enemy.classname == "player") {
+	if (self.classname == "ai_zombie" && (self.enemy.classname == "player" || self.enemy.lure_range)) {
 		float update = self.enemy != self.path_goal_enemy;
 		if (!update && time >= self.path_target_update_time)
 			update = AI_PathTargetDistance() >= 32;
@@ -1225,11 +1238,25 @@ void(float dist) Inside_Walk = {
 		}
 	}
 
-	if (attack_range) {
-		if(self.enemy.classname == "monkey_bomb" && self.classname != "ai_dog") {
-			self.th_idle();
+	if (self.enemy.lure_range) {
+		if ((attack_range || (self.enemy.classname == "crossbow_bolt" && vlen(AI_TargetOrigin(self.enemy) - self.origin) < 24 && enemy_distance < 128)) && self.enemy.grenade_delay && CanDamage(self, self.enemy)) {
+			self.ideal_yaw = vectoyaw(self.enemy.origin - self.origin);
+			ChangeYaw();
+			if (!self.monkey_waiting) {
+				self.monkey_waiting = true;
+				self.th_idle();
+			}
+			return;
 		}
+		attack_range = false;
+	}
 
+	if (self.monkey_waiting) {
+		self.monkey_waiting = false;
+		self.th_walk();
+	}
+
+	if (attack_range) {
 		if(self.classname == "ai_zombie" || self.attack_delay < time) {
 			if (self.classname != "ai_zombie")
 				self.attack_delay = time + 1 + (1 * random());
@@ -1344,7 +1371,7 @@ void(float dist) Zombie_Walk =  {
 
 	if(self.outside == FALSE) {
 		if(self.goalentity == self.enemy) {
-			if(vlen(self.origin - self.enemy.origin) < 60) {
+			if (!self.enemy.lure_range && vlen(self.origin - self.enemy.origin) < 60) {
 				if (self.classname == "ai_dog" && dist > 0)
 					do_walk_to_vec(dist, self.origin);
 				return;

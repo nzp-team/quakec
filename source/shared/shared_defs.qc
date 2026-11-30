@@ -163,6 +163,15 @@ float 	map_compatibility_mode;
 #define PU_FREEPERK			5
 #define PU_UPGRADEWEAPON	6
 #define PU_BONUSPOINTS		7
+#define PU_FIRESALE			8
+#define PU_BONFIRESALE		9
+#define PU_DEATHMACHINE     10
+
+#define PU_ICON_DOUBLEPOINTS 1
+#define PU_ICON_INSTAKILL    2
+#define PU_ICON_FIRESALE     4
+#define PU_ICON_BONFIRESALE  8
+#define PU_ICON_DEATHMACHINE 16
 
 // Weapon Firetype definitions
 #define FIRETYPE_FULLAUTO	0
@@ -174,6 +183,7 @@ float 	map_compatibility_mode;
 #define FIRETYPE_FLAME		6
 #define FIRETYPE_BLADE		7
 #define FIRETYPE_RAYLASER	8
+#define FIRETYPE_CROSSBOW	9
 
 //nzp weapon defines
 //id list
@@ -239,6 +249,13 @@ float 	map_compatibility_mode;
 #define W_PULVERIZER   59
 #define W_RAYMK2	   60
 #define W_PORTERMK2	   61
+#define W_MONKEY       62
+#define W_STICKY       63
+#define W_DEATH        64
+#define W_M16          65
+#define W_SKULL        66
+#define W_CROSS        67
+#define W_LAWTON       68
 
 //Custom Weapons
 //FIXME - use array?
@@ -296,6 +313,7 @@ float 	map_compatibility_mode;
 #define TAKEOUT 		14
 #define MELEE_NORMAL	15
 #define MELEE_LUNGED 	16
+#define UNDERBARREL		17
 
 #define DMG_TYPE_HEADSHOT		1  		// Player-inflicted: Headshot
 #define DMG_TYPE_MELEE			2  		// Player-inflicted: Melee
@@ -323,6 +341,7 @@ float 	map_compatibility_mode;
 #define 	P_STAMIN	32
 #define 	P_DEAD 		64
 #define 	P_MULE 		128
+#define     P_CHERRY    256
 
 // all perks
 #define     P_ALL            (P_JUG | P_DOUBLE | P_SPEED | P_REVIVE | P_FLOP | P_STAMIN | P_DEAD | P_MULE)
@@ -360,6 +379,9 @@ float 	map_compatibility_mode;
 
 #define STAT_GUNGAME_IDX		76
 #define STAT_GUNGAME_SCOREGOAL	77
+
+#define GAMEOVER_DEATH   1
+#define GAMEOVER_CAMERAS 2
 
 // Game Modes
 #define GAMEMODE_CLASSIC        0
@@ -422,11 +444,9 @@ float game_modifier_can_use_equipment;
 float game_modifier_can_earn_misc_score;
 float game_modifier_can_packapunch;
 float game_modifier_powerup_free_perk;
-float game_modifier_powerup_free_perk_is_rare;
 float game_modifier_powerup_max_ammo;
 float game_modifier_powerup_weapon_upgrade;
 float game_modifier_powerup_bonus_points;
-float game_modifier_powerup_toast_for_all;
 float game_modifier_grenades_explode_on_contact;
 float game_modifier_maxammo_fills_magazine;
 string game_modifier_hellhound_fog_color;
@@ -491,7 +511,7 @@ struct game_modifier
 			};
 			gm_gp_pu_maxammo powerup_max_ammo;
 
-			struct gm_gp_pu_instakill
+			struct gm_gp_pu_timed
 			{
 				float enabled;
 				float chance_to_allow_in_rotation;
@@ -502,7 +522,51 @@ struct game_modifier
 				string model;
 				string voiceover;
 			};
-			gm_gp_pu_instakill powerup_instakill;
+			gm_gp_pu_timed powerup_instakill;
+
+			struct gm_gp_pu_deathmachine
+			{
+				float enabled;
+				float chance_to_allow_in_rotation;
+				float disabled_before_round;
+				float power_or_quick_revive_required;
+				float duration;
+				string toast;
+				float show_toast;
+				string model;
+				string voiceover;
+			};
+			gm_gp_pu_deathmachine powerup_death_machine;
+
+			struct gm_gp_pu_firesale
+			{
+				float enabled;
+				float chance_to_allow_in_rotation;
+				float disabled_before_round;
+				float mystery_box_move_requirement;
+				float duration;
+				float box_cost;
+				string toast;
+				float show_toast;
+				string model;
+				string voiceover;
+				string music;
+			};
+			gm_gp_pu_firesale powerup_fire_sale;
+
+			struct gm_gp_pu_bonfiresale
+			{
+				float enabled;
+				float chance_to_allow_in_rotation;
+				float disabled_before_round;
+				float duration;
+				float packapunch_cost;
+				string toast;
+				float show_toast;
+				string model;
+				string voiceover;
+			};
+			gm_gp_pu_bonfiresale powerup_bonfire_sale;
 
 			struct gm_gp_pu_doublepoints
 			{
@@ -552,7 +616,7 @@ struct game_modifier
 				float chance_to_allow_in_rotation;
 				float disabled_before_round;
 				float awarded_score_if_no_perk_obtained;
-				string allowed_perksacola[8];
+				string allowed_perksacola[9];
 				string toast;
 				float show_toast;
 				string model;
@@ -642,6 +706,7 @@ struct game_modifier
 		struct gm_gp_rounds
 		{
 			float delay_between_rounds;
+			float game_over_duration;
 			float ai_spawn_delay_reduction_multiplier;
 
 			struct gm_gp_rnds_sounds
@@ -677,6 +742,7 @@ struct game_modifier
 				string flopper;
 				string deadshot;
 				string mulekick;
+				string electric_cherry;
 			};
 			gm_in_perk_gfx graphics;
 		};
@@ -688,6 +754,9 @@ struct game_modifier
 			{
 				string insta_kill;
 				string double_points;
+				string fire_sale;
+				string bonfire_sale;
+				string death_machine;
 			};
 			gm_in_pu_gfx graphics;
 		};
@@ -716,6 +785,9 @@ struct game_modifier
 				string dpad;
 				string grenade;
 				string bouncing_betty;
+				string monkey_bomb;
+				string sticky_bomb;
+				string underbarrel;
 			};
 			gm_in_eq_gfx graphics;
 		};

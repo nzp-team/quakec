@@ -263,12 +263,34 @@ void(entity pap, entity buyer, float machine_cost) PAP_UpgradeWeapon =
 };
 
 //
+// PAP_GetCost(machine, buyer)
+// Returns the current Pack-a-Punch price.
+//
+float(entity machine, entity buyer) PAP_GetCost =
+{
+	if (bonfire_sale_finished > time)
+		return floor(game_modifiers.gameplay.powerups.powerup_bonfire_sale.packapunch_cost);
+
+	float pap_cost = floor(machine.cost * game_modifiers.gameplay.global.all_items_cost_multiplier);
+
+	if (game_modifiers.gameplay.packapunch.packapunch_supports_upgrade_tiers) {
+		if (buyer.weapons[0].weapon_tier == 1) {
+			pap_cost *= 3;
+		} else if (buyer.weapons[0].weapon_tier == 2) {
+			pap_cost *= 6;
+		}
+	}
+
+	return pap_cost;
+};
+
+//
 // PAP_Touch()
 // Touch/Interaction function for Clients + Pack-A-Punch.
 //
 void() PAP_Touch =
 {
-	if (other.classname != "player" || other.downed || !PlayerIsLooking(other, self) || game_modifier_can_packapunch == false) {
+	if (other.classname != "player" || other.downed || other.weapon == W_DEATH || !PlayerIsLooking(other, self) || game_modifier_can_packapunch == false) {
 		return;
 	}
 
@@ -287,15 +309,7 @@ void() PAP_Touch =
 		return;
 	}
 
-	float pap_cost = floor(self.cost * game_modifiers.gameplay.global.all_items_cost_multiplier);
-
-	if (game_modifiers.gameplay.packapunch.packapunch_supports_upgrade_tiers) {
-		if (other.weapons[0].weapon_tier == 1) {
-			pap_cost *= 3;
-		} else if (other.weapons[0].weapon_tier == 2) {
-			pap_cost *= 6;
-		}
-	}
+	float pap_cost = PAP_GetCost(self, other);
   
 	// Purchasing Machine + putting Weapon in
 	if (!self.papState) {

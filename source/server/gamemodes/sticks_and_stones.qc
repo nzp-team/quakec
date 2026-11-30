@@ -52,6 +52,15 @@ void() Gamemode_Sticks_Init =
 	game_modifiers.gameplay.powerups.powerup_max_ammo.enabled = false;
 	game_modifiers.gameplay.powerups.powerup_free_perk.enabled = true;
 	game_modifier_grenades_explode_on_contact = true;
+
+	game_modifiers.gameplay.powerups.powerup_free_perk.disabled_before_round = 0;
+	game_modifiers.gameplay.powerups.powerup_free_perk.chance_to_allow_in_rotation = 1;
+
+	game_modifiers.gameplay.powerups.powerup_nuke.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_nuke.voiceover, "sounds/modes/sticks/kaboom.wav");
+	game_modifiers.gameplay.powerups.powerup_instakill.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_instakill.voiceover, "sounds/modes/sticks/insta_kill.wav");
+	game_modifiers.gameplay.powerups.powerup_double_points.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_double_points.voiceover, "sounds/modes/sticks/double_points.wav");
+	game_modifiers.gameplay.powerups.powerup_carpenter.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_carpenter.voiceover, "sounds/modes/sticks/carpenter.wav");
+	game_modifiers.gameplay.powerups.powerup_free_perk.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_free_perk.voiceover, "sounds/modes/sticks/free_perk.wav");
 };
 
 void() Gamemode_Sticks_Frame =

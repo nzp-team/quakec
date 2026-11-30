@@ -492,16 +492,7 @@ void() touch_ending =
 
 		Player_RemoveScore(other, ending_cost);
 
-		entity tempe;
-		entity players = find(world, classname, "player");
-		while(players != world) {
-			tempe = self;
-			self = players;
-			self.downed = true;
-			EndGameSetup();
-			self = tempe;
-			players = find(players, classname, "player");
-		}
+		EndGameSetup(world);
 
 		self.activated = true;
 	}

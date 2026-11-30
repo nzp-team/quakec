@@ -26,6 +26,7 @@
 */
 
 #define POWER_SPAWNFLAG_NOHANDLE     1
+#define POWER_SPAWNFLAG_STARTHIDDEN  2
 
 void(entity who) Turn_PerkLight_On;
 
@@ -82,6 +83,9 @@ void() Power_SetZones =
 void() Power_Touch =
 {
 	if (other.classname != "player" || other.downed)
+		return;
+
+	if ((self.spawnflags & POWER_SPAWNFLAG_STARTHIDDEN) && (other.semi_actions & SEMIACTION_USE))
 		return;
 
 	if (isPowerOn == true || self.activated == true)
@@ -152,6 +156,34 @@ void() Power_Touch =
 	}
 }
 
+//
+// Power_Reveal()
+// Makes the switch and its handle available for use.
+//
+void() Power_Reveal =
+{
+	self.use = SUB_Null;
+	self.solid = SOLID_TRIGGER;
+	self.touch = Power_Touch;
+	setmodel(self, self.model);
+	setsize(self, VEC_HULL2_MIN, VEC_HULL2_MAX);
+
+    // Spawn the Handle
+    if (!(self.spawnflags & POWER_SPAWNFLAG_NOHANDLE)) {
+        entity handle = spawn();
+        setmodel(handle, self.weapon2model);
+        makevectors(self.angles);
+        handle.origin = self.origin;
+        handle.origin += v_right * self.box1_y;
+        handle.origin += v_forward * self.box1_x;
+        handle.origin += v_up * self.box1_z;
+        handle.angles = self.angles;
+        setorigin(handle, handle.origin);
+        handle.movetype = MOVETYPE_NOCLIP;
+        self.boxweapon = handle;
+    }
+}
+
 void() power_switch =
 {
 	//
@@ -189,30 +221,17 @@ void() power_switch =
 	if (!self.useprint_string_1) 
 		self.useprint_string_1 = "Hold %b to Turn On the Power";
 
-	self.solid = SOLID_TRIGGER;
-	Precache_Set(self.model);
+	self.model = Compat_ConvertOldAssetPath(self.model);
+	precache_model(self.model);
 	precache_sound(self.oldmodel);
-	setorigin (self, self.origin);
-	setsize (self, VEC_HULL2_MIN, VEC_HULL2_MAX);
-	self.classname = "power_switch";
-	self.touch = Power_Touch;
+	if (!(self.spawnflags & POWER_SPAWNFLAG_NOHANDLE))
+		precache_model(self.weapon2model);
 	self.useprint_index_1 = Useprint_Register(self.useprint_string_1, self.useprint_color_1);
 
-    // Spawn the Handle
-    if (!(self.spawnflags & POWER_SPAWNFLAG_NOHANDLE)) {
-        precache_model(self.weapon2model);
-        entity handle = spawn();
-        setmodel(handle, self.weapon2model);
-        makevectors(self.angles);
-        handle.origin = self.origin;
-        handle.origin += v_right * self.box1_y;
-        handle.origin += v_forward * self.box1_x;
-        handle.origin += v_up * self.box1_z;
-        handle.angles = self.angles;
-        setorigin(handle, handle.origin);
-        handle.movetype = MOVETYPE_NOCLIP;
-        self.boxweapon = handle;
-    }
+	if (self.spawnflags & POWER_SPAWNFLAG_STARTHIDDEN)
+		self.use = Power_Reveal;
+	else
+		Power_Reveal();
 
     // Set the global flag that indicates the Power isn't on
     isPowerOn = false;

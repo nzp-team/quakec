@@ -1457,3 +1457,65 @@ void() Test_AI_HellhoundLunge =
 	self = old_self;
 	nuke_powerup_active = old_nuke;
 };
+
+void() Test_AI_ExplicitTargetOrigin =
+{
+	entity old_self = self;
+	entity actor = spawn();
+	entity target = spawn();
+	actor.classname = "ai_zombie";
+	actor.goaldummy = spawn();
+	vector ground = nzp_ai_land(actor, old_self.origin);
+	setorigin(actor, ground);
+	traceline(ground, ground - '0 0 256', true, actor);
+	setorigin(target, trace_endpos + '0 0 1');
+	target.classname = "monkey_bomb";
+	target.lure_range = 1536;
+	vector goal = AI_TargetOrigin(target);
+	Test_Assert(fabs(goal_z - ground_z) < 1, "QC must project a Monkey landing to the navigation hull height");
+	Test_Assert(nzp_pathfind_target_origin(target) == target.origin,
+		"The engine must not adjust a destination based on the Monkey classname");
+
+	target.classname = "info_target";
+	target.lure_range = 0;
+	setorigin(target, ground + '0 0 4096');
+	actor.enemy = target;
+	Test_Assert(nzp_can_walk_to_enemy(actor, goal), "Direct pursuit must use the supplied destination");
+	Test_Assert(!nzp_can_walk_to_enemy(actor), "Omitting a destination must retain the normal target origin");
+	Test_Assert(Do_Pathfind_psp(actor, target, false, true, goal) != 0,
+		"Reachability checks must use the supplied destination");
+	nzp_pathfind_clear(actor);
+	Test_Assert(Get_First_Waypoint(actor, ground, VEC_HULL_MIN, VEC_HULL_MAX, goal) == goal &&
+		Get_Next_Waypoint(actor, ground, VEC_HULL_MIN, VEC_HULL_MAX, goal) == goal,
+		"Route completion must preserve the supplied destination");
+	remove(actor.goaldummy);
+	remove(actor);
+	remove(target);
+	self = old_self;
+};
+
+void() Test_AI_OverlappingLures =
+{
+	entity actor = spawn();
+	entity bolt = spawn();
+	entity monkey = spawn();
+	actor.classname = "ai_zombie";
+	setorigin(actor, self.origin);
+	setorigin(bolt, actor.origin + '8 0 0');
+	setorigin(monkey, actor.origin + '32 0 0');
+	Lure_Activate(bolt, 128);
+	Lure_Activate(monkey, 128);
+	Test_Assert(Lure_FindTarget(actor) == bolt, "The nearest active lure must win regardless of list order");
+	bolt.aiment = actor;
+	Test_Assert(Lure_FindTarget(actor) == monkey, "A zombie must ignore the bolt stuck to it");
+	bolt.aiment = world;
+	actor.enemy = actor.goalentity = bolt;
+	Lure_Deactivate(bolt);
+	Test_Assert(!actor.enemy && !actor.goalentity && Lure_FindTarget(actor) == monkey,
+		"Removing a non-head lure must release its target and preserve the other lure");
+	Lure_Deactivate(monkey);
+	Test_Assert(!Lure_FindTarget(actor), "Removing the last lure must empty the active list");
+	remove(monkey);
+	remove(bolt);
+	remove(actor);
+};

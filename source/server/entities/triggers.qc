@@ -479,6 +479,11 @@ void() trigger_atroundend =
 	//self.use = multi_use;
 }
 
+void() trigger_gameover =
+{
+	self.classname = "trigger_gameover";
+};
+
 #define SPAWNFLAG_TRIGGERFIRE_PLAYER 		1
 #define SPAWNFLAG_TRIGGERFIRE_NODAMAGE		2
 #define SPAWNFLAG_TRIGGERFIRE_HEALTHNERF	4
@@ -758,6 +763,11 @@ void() hurt_on =
 
 void() hurt_touch =
 {
+	if (other.classname == "monkey_bomb") {
+		Monkey_Hurt(other);
+		return;
+	}
+
 	if ((other.classname == "player" && !(self.spawnflags & HURT_SPAWNFLAG_NOCLIENT)) ||
 	(other.aistatus == "1" && !(self.spawnflags & HURT_SPAWNFLAG_NOAI)))
 	{

@@ -29,6 +29,7 @@
 
 void() W_TakeOut;
 void() Gamemode_LastStand;
+void(entity client) Cherry_Downed;
 float(float current_max_health, float current_perks) Gamemode_GetMaxHealthForPlayer;
 
 //
@@ -127,7 +128,7 @@ void(entity client) LastStand_AssignWeapon =
 	client.tierbk = self.weapons[0].weapon_tier;
 	client.currentammobk = self.weapons[0].weapon_reserve;
 	client.currentmagbk = self.weapons[0].weapon_magazine;
-	client.currentmagbk2 = self.weapons[0].weapon_magazine_left;
+	client.currentmagbk2 = Weapon_SaveSecondaryAmmo(self);
 
 	if(Weapon_PlayerHasWeapon(self, W_BIATCH, false) || 
 	Weapon_PlayerHasWeapon(self, W_RAY, true) ||
@@ -154,7 +155,7 @@ void(entity client) LastStand_AssignWeapon =
 		self.tierbk = self.weapons[0].weapon_tier;
 		self.currentammobk = self.weapons[0].weapon_reserve;
 		self.currentmagbk = self.weapons[0].weapon_magazine;
-		self.currentmagbk2 = self.weapons[0].weapon_magazine_left;
+		self.currentmagbk2 = Weapon_SaveSecondaryAmmo(self);
 
 		// If it's greater than the mag size, we can fill the magazine.
 		if (total_ammo > getWeaponMag(self.weapon) || total_ammo == 0) {
@@ -377,7 +378,7 @@ void() LastStand_TouchReviveTrigger =
         return;
 
 	// Is the client touching us down, or are they not facing us, or buying something?
-	if (other.downed || !PlayerIsLooking(other, self.owner) || other.isBuying) {
+	if (other.downed || other.weapon == W_DEATH || !PlayerIsLooking(other, self.owner) || other.isBuying) {
 		// Were they in the process of reviving us previously?
 		if (self.owner.firer == other) {
 			// Unlink us.
@@ -407,7 +408,7 @@ void() LastStand_TouchReviveTrigger =
 			self.ltime = time + revive_time;
 
 			// Display progress bar for the revivee.
-			Player_InitiateProgressBar(other, revive_time);
+			Player_InitiateProgressBar(other, revive_time, "Reviving...");
         }
         return;
     }
@@ -472,6 +473,9 @@ void(entity client) LastStand_Begin =
     entity old_self = self;
     self = client;
 
+	Craft_Stop();
+	DeathMachine_Stop();
+
 	// 'Pro Gamer Move' achievement.
 	if (rounds <= 1 && self.weapons[0].weapon_magazine == 0 && 
 	self.weapons[0].weapon_magazine_left == 0 && self.weapons[0].weapon_reserve == 0 && 
@@ -488,6 +492,8 @@ void(entity client) LastStand_Begin =
 	self.viewzoom = 1;
 
 #endif // FTE
+
+	Cherry_Downed(self);
 
 	// Force the player to prone.
 	Player_SetStance(self, PLAYER_STANCE_PRONE, false);
@@ -507,7 +513,7 @@ void(entity client) LastStand_Begin =
     // End the game if no one else is alive.
 	float players_still_alive = PollPlayersAlive();
 	if ((player_count > 1&& !players_still_alive) || (player_count == 1 && !(self.perks & P_REVIVE))) {
-		EndGameSetup();
+		EndGameSetup(self);
 		self = old_self;
 		return;
 	}
@@ -524,7 +530,7 @@ void(entity client) LastStand_Begin =
 	// Initiate Self-Revive on Solo
 	if ((self.perks & P_REVIVE) && player_count == 1) {	
 		if (cvar("sv_difficulty") == 3) {
-			EndGameSetup();
+			EndGameSetup(self);
 			self = old_self;
 			return;
 		}

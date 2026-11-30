@@ -523,6 +523,11 @@ void(entity where) spawn_a_dogB =
 
 void() dogsprite_think =
 {
+	if (waypoint_mode) {
+		remove(self);
+		return;
+	}
+
 	self.frame++;
 
 	if (self.frame >= 3)
