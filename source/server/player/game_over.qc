@@ -257,6 +257,21 @@ void() EndGame_StopZombies =
 	self.nextthink = gameover_fade_time;
 };
 
+void(entity last_player) EndGame_FireTargets =
+{
+	entity old_self = self;
+	entity old_activator = activator;
+	entity trigger = find(world, classname, "trigger_gameover");
+	while (trigger != world) {
+		self = trigger;
+		activator = last_player;
+		SUB_UseTargets();
+		trigger = find(trigger, classname, "trigger_gameover");
+	}
+	self = old_self;
+	activator = old_activator;
+};
+
 void(entity last_player, optional float duration) EndGameSetup =
 {
 	if (in_endgame_sequence)
@@ -309,4 +324,5 @@ void(entity last_player, optional float duration) EndGameSetup =
 
 	Rounds_PlayTransition(game_modifiers.gameplay.rounds.sounds.game_over);
 	NotifyGameEnd();
+	EndGame_FireTargets(last_player);
 };

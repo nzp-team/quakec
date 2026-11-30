@@ -479,6 +479,11 @@ void() trigger_atroundend =
 	//self.use = multi_use;
 }
 
+void() trigger_gameover =
+{
+	self.classname = "trigger_gameover";
+};
+
 #define SPAWNFLAG_TRIGGERFIRE_PLAYER 		1
 #define SPAWNFLAG_TRIGGERFIRE_NODAMAGE		2
 #define SPAWNFLAG_TRIGGERFIRE_HEALTHNERF	4
