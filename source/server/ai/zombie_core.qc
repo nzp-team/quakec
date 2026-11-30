@@ -402,7 +402,9 @@ void() Zombie_Think = //called every frame for zombies
 	}
 
 	// If we're mid attack and our enemy has moved out of range
-	if (self.is_attacking && (vlen(self.enemy.origin - self.origin) > 64 || (self.enemy.classname == "player" && (self.enemy.downed || self.enemy.is_spectator)))) {
+	if (self.is_attacking && (self.enemy.lure_range ||
+		vlen(self.enemy.origin - self.origin) > 64 ||
+		(self.enemy.classname == "player" && (self.enemy.downed || self.enemy.is_spectator)))) {
 		// Cancel the animation, start walking again to catch up.
 		self.is_attacking = false;
 
@@ -595,6 +597,25 @@ void() zombie_idle9		=[	$idle10, 		zombie_idle10	]		{Zombie_Walk(0);self.frame =
 void() zombie_idle10		=[	$idle12, 		zombie_idle11	]		{Zombie_Walk(0);self.frame = 10;Zombie_Think();};
 void() zombie_idle11		=[	$idle13, 		zombie_idle12	]		{Zombie_Walk(0);self.frame = 11;Zombie_Think();};
 void() zombie_idle12		=[	$idle14, 		zombie_idle1	]		{Zombie_Walk(0);self.frame = 12;Zombie_Think();};
+
+void() Zombie_BoltTaunt =
+{
+	if (self.health <= 0 || self.deadflag)
+		return;
+	if (time >= self.bolt_taunt_until || self.crawling) {
+		self.th_walk();
+		return;
+	}
+
+	self.is_attacking = false;
+	if (self.frame < 202 || self.frame >= 208)
+		self.frame = 202;
+	else
+		self.frame += 1;
+	self.think = Zombie_BoltTaunt;
+	self.nextthink = time + 0.1;
+	Zombie_Think();
+};
 
 void() zombie_decide = 
 {
@@ -835,6 +856,13 @@ void(float attack_type) Zombie_SwipeSetup =
 	if (self.swipe_extra_times_y) self.swipe_extra_times_y += time;
 };
 
+void() Zombie_IdleFrame =
+{
+	float frame_count = self.crawling ? 10 : 13;
+	float idle_frame = floor(time * 10);
+	self.frame = idle_frame - floor(idle_frame / frame_count) * frame_count + (self.crawling ? 4 : 0);
+};
+
 void() Zombie_SwipeWait =
 {
 	if (time >= self.swipe_resume_time) {
@@ -842,9 +870,7 @@ void() Zombie_SwipeWait =
 		return;
 	}
 
-	float frame_count = self.crawling ? 10 : 13;
-	float idle_frame = floor(time * 10);
-	self.frame = idle_frame - floor(idle_frame / frame_count) * frame_count + (self.crawling ? 4 : 0);
+	Zombie_IdleFrame();
 	self.think = Zombie_SwipeWait;
 	self.nextthink = clamp(time + 0.1, time, self.swipe_resume_time);
 	Zombie_Think();
@@ -1185,30 +1211,30 @@ void()	zombie_deathC10		=[	$deathC10,		SUB_Null		] 	{if (self.onfire) {Effect_Fi
 
 
 
+void(entity ent) Zombie_GibHead =
+{
+	if (!ent.head || !ent.head.deadflag)
+		return;
+
+	makevectors(ent.angles);
+	vector position = ent.origin + ent.head.view_ofs_x * v_right + ent.head.view_ofs_y * v_forward + ent.head.view_ofs_z * v_up;
+	spawn_gibs(position);
+	sound(ent, CHAN_ITEM, "sounds/zombie/headshot.wav", 0.90, 1, 96 + random() * 8, SOUNDFLAG_FOLLOW);
+	ent.head.deadflag = false;
+	ent.head.solid = SOLID_NOT;
+	setmodel(ent.head, "");
+	ent.head.frame = 0;
+
+#ifndef FTE
+	updateLimb(ent, 0, world);
+#endif // FTE
+};
+
 void(entity ent, optional float recycling) Zombie_Death_Cleanup = {
 	// Already dead
 	if(ent.aistatus == "0") {
 		return;
 	}
-
-	// Insta-Kill should always cause the head to gib on Zombie death.
-	if (!recycling && ent.head && ent.head.deadflag && instakill_finished > time) {
-		makevectors(ent.head.owner.angles);
- 		vector where = ent.origin + (ent.head.view_ofs_x * v_right) + (ent.head.view_ofs_y * v_forward) + (ent.head.view_ofs_z * v_up);
- 		spawn_gibs(where);
-		sound(ent, CHAN_ITEM, "sounds/zombie/headshot.wav", 0.90, 1, 96 + random() * 8, SOUNDFLAG_FOLLOW);
- 		ent.head.deadflag = false;
-		ent.head.solid = SOLID_NOT;
-		setmodel(ent.head, "");
-		ent.head.frame = 0;
-
-#ifndef FTE
-
-		updateLimb (ent, 0, world);
-
-#endif // FTE
-
-	} 
 
 	ent.aistatus = "0";
 	ent.solid = SOLID_NOT;
@@ -1231,6 +1257,9 @@ void(entity ent, optional float recycling) Zombie_Death_Cleanup = {
 	sound(ent, CHAN_BODY, "sounds/null.wav" ,1, ATTN_NORM);
 	sound(ent, CHAN_ITEM, "sounds/null.wav" ,1, ATTN_NORM);
 	
+	if (!recycling && instakill_finished > time)
+		Zombie_GibHead(ent);
+
 	ent.usedent = world;
 	
 	if(ent.goalentity.classname == "window")
@@ -1273,7 +1302,7 @@ void() Zombie_Death =
 	else
 		Sound_PlaySound(self.head, "sounds/machines/elec_shock.wav", SOUND_TYPE_ZOMBIE_LOUD, SOUND_PRIORITY_PLAYALWAYS);
 	
-	if(self.outside == false && self.electro_targeted == false)
+	if(!in_endgame_sequence && self.outside == false && self.electro_targeted == false)
 	{
 		if (totalpowerups < game_modifiers.gameplay.powerups.max_powerups_per_round && cvar("sv_magic") != 0)
 		{

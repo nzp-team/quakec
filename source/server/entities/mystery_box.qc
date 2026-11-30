@@ -27,6 +27,15 @@
 
 void(vector where, float time_alive) SpawnSpark;
 void() MBOX_Touch;
+void() MBOX_RemoveFireSaleBox;
+float fire_sale_finished;
+entity fire_sale_controller;
+float mystery_box_move_count;
+.entity fire_sale_spot;
+.entity fire_sale_box;
+float mystery_box_useprint_buy;
+float mystery_box_useprint_take;
+.float fire_sale_spin;
 string(string taunt) Gamemode_GetGoodByeTaunt;
 
 #define MBOX_SPAWNFLAG_NOTHERE 		1
@@ -64,6 +73,11 @@ void() MBOX_OpenAnimation8 = [8, SUB_Null            ] { self.frame = 8; MBOX_Up
 //
 void() MBOX_WaitEnd =
 {
+	if (self.fire_sale_spot && fire_sale_finished <= time) {
+		MBOX_RemoveFireSaleBox();
+		return;
+	}
+
 	self.boxstatus = 0;
 	self.think = SUB_Null;
 }
@@ -138,6 +152,10 @@ entity() MBOX_GetFreeEnt =
 //
 float(entity user, float weapon_id) MBOX_CanPlayerReceiveWeapon =
 {
+	float equipment_slot = Equipment_WeaponSlot(weapon_id);
+	if (equipment_slot >= 0)
+		return Equipment_CanReceive(user, weapon_id);
+
 	if (Weapon_PlayerHasWeapon(user, weapon_id, true))
 		return false;
 
@@ -159,15 +177,19 @@ float(entity user, float weapon_id) MBOX_CanPlayerReceiveWeapon =
 //
 float(entity user) MBOX_GetRandomBoxWeapon =
 {
-    float weapon_index = rint((random() * (MAX_BOX_WEAPONS - 1)));
-    float weapon_id = mystery_box_weapons[weapon_index].weapon_id;
-    float weapon_allowed = mystery_box_weapons[weapon_index].allowed && 
-							!mystery_box_weapons[weapon_index].already_obtained;
+	float selected = W_NOWEP;
+	float eligible = 0;
+	for (float i = 0; i < MAX_BOX_WEAPONS; i++) {
+		float weapon_id = mystery_box_weapons[i].weapon_id;
+		if (!mystery_box_weapons[i].allowed || mystery_box_weapons[i].already_obtained ||
+			!MBOX_CanPlayerReceiveWeapon(user, weapon_id))
+			continue;
 
-    if (weapon_allowed == true && MBOX_CanPlayerReceiveWeapon(user, weapon_id))
-        return weapon_id;
-    else
-        return MBOX_GetRandomBoxWeapon(user);
+		eligible++;
+		if (random() * eligible < 1)
+			selected = weapon_id;
+	}
+	return selected;
 };
 
 //
@@ -280,11 +302,26 @@ void() MBOX_MakeActive =
 }
 
 //
+// MBOX_PlayMoveEffects(box)
+// Plays the effect used when a box appears or disappears.
+//
+void(entity box) MBOX_PlayMoveEffects =
+{
+	SpawnSpark(box.origin, 0.75);
+	Sound_PlaySound(box, game_modifiers.gameplay.powerups.sounds.drop, SOUND_TYPE_ENV_OBJECT, SOUND_PRIORITY_PLAYALWAYS);
+};
+
+//
 // MBOX_FindNewSpot()
 // Locate a new location for the Mystery Box.
 //
 void() MBOX_FindNewSpot =
 {
+	if (fire_sale_finished > time || find(world, classname, "mystery_sale")) {
+		self.nextthink = time + 0.2;
+		return;
+	}
+
 	entity new_box = world;
 
 	// Find a new Mystery Box location
@@ -292,6 +329,9 @@ void() MBOX_FindNewSpot =
 		float box_index = rint(random(mystery_box_count));
 		new_box = mystery_boxes[box_index];
 	}
+
+	self.think = SUB_Null;
+	self.nextthink = 0;
 
 	// Stupid Teddy Bear being rotated!!
 	new_box.angles_y += 90;
@@ -333,10 +373,8 @@ void() MBOX_FindNewSpot =
 
 	}
 
-	// Spawn some sparkles so it doesn't just "appear"
-	SpawnSpark(new_box.origin, 0.75);
-	// "Woosh" Effect
-	Sound_PlaySound(new_box, game_modifiers.gameplay.powerups.sounds.drop, SOUND_TYPE_ENV_OBJECT, SOUND_PRIORITY_PLAYALWAYS);
+	mystery_box_move_count++;
+	MBOX_PlayMoveEffects(new_box);
 }
 
 //
@@ -346,10 +384,7 @@ void() MBOX_FindNewSpot =
 //
 void() MBOX_StopFlying = 
 {
-	// Spark Effect
-	SpawnSpark(self.origin, 0.75);
-	// "Woosh" Effect
-	Sound_PlaySound(self, game_modifiers.gameplay.powerups.sounds.drop, SOUND_TYPE_ENV_OBJECT, SOUND_PRIORITY_PLAYALWAYS);
+	MBOX_PlayMoveEffects(self);
 	// Disappear!
 	self.model = "models/props/teddy.mdl";
 	setmodel(self, self.model);
@@ -417,10 +452,7 @@ void() MBOX_Leave =
 	taunt = Gamemode_GetGoodByeTaunt(taunt);
 	Sound_PlaySound(world, taunt, SOUND_TYPE_ENV_VOICE, SOUND_PRIORITY_PLAYALWAYS);
 
-	// "Woosh" Effect
-	Sound_PlaySound(self, game_modifiers.gameplay.powerups.sounds.drop, SOUND_TYPE_ENV_OBJECT, SOUND_PRIORITY_PLAYALWAYS);
-	// Spark Effect
-	SpawnSpark(self.origin, 0.75);
+	MBOX_PlayMoveEffects(self);
 	// Turn off Light & Glow
 	Light_None(self);
 	if (!(self.spawnflags & MBOX_SPAWNFLAG_NOLIGHT)) 
@@ -524,6 +556,10 @@ void() Float_Change =
     float leave_chance;
 
 	tempf = MBOX_GetRandomBoxWeapon(self.owner.owner);
+	if (tempf == W_NOWEP) {
+		Reset_MBox();
+		return;
+	}
 	temps = GetWeaponModel(tempf, 1);
 	setmodel (self, temps);
 
@@ -534,7 +570,7 @@ void() Float_Change =
 				
 		self.velocity = '0 0 0';
 		
-		if (random() > leave_chance) {		//teddy gen threshold, high means less chance
+		if (self.fire_sale_spin || fire_sale_finished > time || random() > leave_chance) {		//teddy gen threshold, high means less chance
 			self.owner.boxstatus = 2;
 			self.weapon = tempf;
 			self.nextthink = time + 5;
@@ -611,20 +647,16 @@ void() MBOX_AllocateTempEntities =
 	finish_mbox_setup();
 };
 
-void() Create_Floating_Weapon =
+void(float weapon_id) Create_Floating_Weapon =
 {
 	entity gun;
-	float tempf;
-	string temps;
+	string modelname = GetWeaponModel(weapon_id, 1);
 
-	tempf = MBOX_GetRandomBoxWeapon(self.owner.owner);
-	temps = GetWeaponModel(tempf, 1);
-		
 	gun = MBOX_GetFreeEnt();
 	gun.classname = "mystery_weapon";
 	
 	setorigin (gun, self.origin);
-	setmodel (gun, temps);
+	setmodel (gun, modelname);
 	setsize (gun, '0 0 0', '0 0 0');
 	gun.angles = self.angles;
 	
@@ -641,6 +673,7 @@ void() Create_Floating_Weapon =
 	}
 	
 	gun.owner = self;
+	gun.fire_sale_spin = fire_sale_finished > time;
 	self.boxweapon = gun;
 	
 	gun.ltime = time+2;
@@ -694,12 +727,19 @@ void() MBOX_UpdatePosessionStatus =
 void() MBOX_Touch =
 {
 	entity tempe;
+	float on_sale = fire_sale_finished > time;
+	float price = mystery_box_cost;
+	if (on_sale)
+		price = floor(game_modifiers.gameplay.powerups.powerup_fire_sale.box_cost);
 	
-	if (other.classname != "player" || other.downed)
+	if (other.classname != "player" || other.downed || other.weapon == W_DEATH)
 		return;
 		
+	if (self.fire_sale_spot && !self.boxstatus && (!on_sale || self.frame))
+		return;
+
 	if (!self.boxstatus) {
-		Player_UseprintWithWait(other, self, self.useprint_index_1, mystery_box_cost);
+		Player_UseprintWithWait(other, self, self.useprint_index_1, price);
 	}
 	if (self.boxstatus == 2 && self.owner == other) {
 		other.useprint_touch = GetWeaponName(self.boxweapon.weapon, -1);
@@ -711,16 +751,20 @@ void() MBOX_Touch =
 		other.semi_actions |= SEMIACTION_USE;
 		if (!self.boxstatus)
 		{
-			if (other.points >= mystery_box_cost)
-			{					
+			if (other.points >= price)
+			{
+				MBOX_UpdatePosessionStatus();
+				float weapon_id = MBOX_GetRandomBoxWeapon(other);
+				if (weapon_id == W_NOWEP)
+					return;
 				Sound_PlaySound(self, mystery_box_open_sound, SOUND_TYPE_ENV_MUSIC, SOUND_PRIORITY_PLAYALWAYS);
-				Player_RemoveScore(other, mystery_box_cost);
+				Player_RemoveScore(other, price);
 				self.boxstatus = 1;
 				self.owner = other;
 				MBOX_PlayOpenAnimation();
-				Create_Floating_Weapon();
-				MBOX_UpdatePosessionStatus();
-				self.spins++;
+				Create_Floating_Weapon(weapon_id);
+				if (!on_sale)
+					self.spins++;
 			}
 			else {
         		centerprint (other, STR_NOTENOUGHPOINTS);
@@ -746,15 +790,9 @@ void() MBOX_Touch =
 	}
 }
 
-//
-// MBOX_GetWeaponIDFromMB1(mbox_id)
-// .mbox weapon IDs did not 100% correlate
-// to internal weapon IDs, so this converts
-// them appropriately.
-//
-float MBOX_GetWeaponIDFromMB1(float mbox_id) =
+float MBOX_GetWeaponID(float index) =
 {
-    switch(mbox_id) {
+    switch(index) {
         case 0: return W_COLT;
         case 1: return W_KAR;
         case 2: return W_DB;
@@ -783,6 +821,10 @@ float MBOX_GetWeaponIDFromMB1(float mbox_id) =
         case 25: return W_MP5K;
         case 26: return W_SPRING;
 		case 27: return W_RAYMK2;
+        case 28: return W_MONKEY;
+        case 29: return W_STICKY;
+        case 30: return W_M16;
+        case 31: return W_CROSS;
         default: return W_COLT;
     }
     return W_COLT;
@@ -797,11 +839,15 @@ float MBOX_GetWeaponIDFromMB1(float mbox_id) =
 void() MBOX_PrecacheWeaponContent =
 {
     for (float i = 0; i < MAX_BOX_WEAPONS; i++) {
-        if (mystery_box_weapons[i].allowed == true) {
-            precache_model(GetWeaponModel(mystery_box_weapons[i].weapon_id, 0));
-		    precache_model(GetWeaponModel(mystery_box_weapons[i].weapon_id, 1));
-		    precache_extra(mystery_box_weapons[i].weapon_id);
-        }
+        float weapon_id = mystery_box_weapons[i].weapon_id;
+        if (!mystery_box_weapons[i].allowed)
+            continue;
+        if (!game_modifiers.gameplay.player.can_use_equipment && Equipment_WeaponSlot(weapon_id) >= 0)
+            continue;
+
+        precache_model(GetWeaponModel(weapon_id, 0));
+        precache_model(GetWeaponModel(weapon_id, 1));
+        precache_extra(weapon_id);
     }
 }
 
@@ -812,13 +858,15 @@ void() MBOX_PrecacheWeaponContent =
 //
 void(float mbox_file) MBOX_ParseMB1File =
 {
-    string  file_line;
+    for (float i = 0; i < MAX_MB1_WEAPONS; i++) {
+        mystery_box_weapons[i].weapon_id = MBOX_GetWeaponID(i);
+        mystery_box_weapons[i].allowed = stof(strtrim(fgets(mbox_file)));
+        mystery_box_weapons[i].rarity = -1;
+    }
 
-    // Parse the .mbox line-by-line and fill the data structure.
-    for (float i = 0; i < MAX_BOX_WEAPONS; i++) {
-        file_line = strtrim((fgets(mbox_file)));
-        mystery_box_weapons[i].weapon_id = MBOX_GetWeaponIDFromMB1(i);
-        mystery_box_weapons[i].allowed = stof(file_line);
+    for (float i = MAX_MB1_WEAPONS; i < MAX_BOX_WEAPONS; i++) {
+        mystery_box_weapons[i].weapon_id = W_NOWEP;
+        mystery_box_weapons[i].allowed = false;
         mystery_box_weapons[i].rarity = -1;
     }
 
@@ -837,7 +885,7 @@ float() MBOX_GetUnusedWeaponID =
     // Iterate over every potential Box Weapon
     for (float i = 0; i < MAX_BOX_WEAPONS; i++) {
         float weapon_in_use = false;
-        float weapon_id = MBOX_GetWeaponIDFromMB1(i);
+        float weapon_id = MBOX_GetWeaponID(i);
 
         // Now over every weapon in the list
         for (float j = 0; j < MAX_BOX_WEAPONS; j++) {
@@ -854,11 +902,9 @@ float() MBOX_GetUnusedWeaponID =
     return 0;
 }
 
-// The Mark II is opt-in: allow lists must name it explicitly, and deny
-// lists must not add it merely because it was omitted.
 float(float is_allow_not_deny, float weapon_id) MBOX_WeaponAllowedByDefault =
 {
-	return !is_allow_not_deny && weapon_id != W_RAYMK2;
+	return !is_allow_not_deny && weapon_id != W_RAYMK2 && weapon_id != W_STICKY && weapon_id != W_M16 && weapon_id != W_CROSS;
 }
 
 //
@@ -926,6 +972,9 @@ void(float mbox_file) MBOX_ParseMB2File =
             if (weapon_id == W_NOWEP)
                 error(strcat("MBOX_ParseMB2File: Not a weapon - ", file_line));
 
+            if (weapons_parsed >= MAX_BOX_WEAPONS)
+                error("MBOX_ParseMB2File: Too many weapons");
+
             // Fill the list with it.
             mystery_box_weapons[weapons_parsed].weapon_id = weapon_id;
             mystery_box_weapons[weapons_parsed].allowed = is_allow_not_deny;
@@ -986,16 +1035,11 @@ void() MBOX_LoadData =
         return;
     }
 
-    // Attempt 3: Include All Weapons
     for (float i = 0; i < MAX_BOX_WEAPONS; i++) {
-        mystery_box_weapons[i].weapon_id = MBOX_GetWeaponIDFromMB1(i);
-        mystery_box_weapons[i].allowed = true;
+        float weapon_id = MBOX_GetWeaponID(i);
+        mystery_box_weapons[i].weapon_id = weapon_id;
+        mystery_box_weapons[i].allowed = MBOX_WeaponAllowedByDefault(false, weapon_id);
         mystery_box_weapons[i].rarity = -1;
-
-		// .. except the Mk II
-		if (mystery_box_weapons[i].weapon_id == W_RAYMK2) {
-			mystery_box_weapons[i].allowed = false;
-		}
     }
 
     // Precache it all.
@@ -1053,6 +1097,8 @@ void() mystery_box =
 
 	self.useprint_index_1 = Useprint_Register(self.useprint_string_1, self.useprint_color_1);
 	self.useprint_index_2 = Useprint_Register(self.useprint_string_2, self.useprint_color_2);
+	mystery_box_useprint_buy = self.useprint_index_1;
+	mystery_box_useprint_take = self.useprint_index_2;
 
     // Store the custom presentation as globals
     mystery_box_model = self.model;
@@ -1085,4 +1131,93 @@ void() mystery_box =
 
 	self.think = MBOX_AllocateTempEntities;
 	self.nextthink = time + 0.2;
+};
+
+//
+// MBOX_RemoveFireSaleBox()
+// Restores the original marker after a temporary box closes.
+//
+void() MBOX_RemoveFireSaleBox =
+{
+	entity spot = self.fire_sale_spot;
+	setmodel(spot, "models/props/teddy.mdl");
+	spot.frame = 2;
+	spot.fire_sale_box = world;
+	MBOX_PlayMoveEffects(spot);
+	remove(self);
+};
+
+//
+// MBOX_EndFireSale()
+// Stops the speakers and removes any idle sale boxes.
+//
+void() MBOX_EndFireSale =
+{
+	entity speaker = find(world, classname, "fire_sale_speaker");
+	while (speaker) {
+		Sound_StopSound(MSG_ALL, speaker, CHAN_BODY);
+		remove(speaker);
+		speaker = find(world, classname, "fire_sale_speaker");
+	}
+
+	for (entity box = find(world, classname, "mystery_sale"); box; box = find(box, classname, "mystery_sale")) {
+		if (box.boxstatus || box.frame)
+			continue;
+		entity old_self = self;
+		self = box;
+		MBOX_RemoveFireSaleBox();
+		self = old_self;
+	}
+
+	fire_sale_controller = world;
+	remove(self);
+};
+
+//
+// MBOX_StartFireSale()
+// Opens temporary boxes and plays the jingle at the box locations.
+//
+void() MBOX_StartFireSale =
+{
+	if (!mystery_box_model)
+		return;
+
+	fire_sale_finished = time + game_modifiers.gameplay.powerups.powerup_fire_sale.duration;
+	if (!fire_sale_controller) {
+		fire_sale_controller = spawn();
+		fire_sale_controller.think = MBOX_EndFireSale;
+
+		for (float i = 0; i < mystery_box_count; i++) {
+			entity spot = mystery_boxes[i];
+			if (spot.classname == "mystery_box_tp_spot" && spot.think != MBOX_FindNewSpot && !spot.fire_sale_box) {
+				entity box = spawn();
+				box.classname = "mystery_sale";
+				box.fire_sale_spot = spot;
+				spot.fire_sale_box = box;
+				box.solid = SOLID_TRIGGER;
+				box.touch = MBOX_Touch;
+				box.angles = spot.angles;
+				box.angles_y += 90;
+				box.useprint_index_1 = mystery_box_useprint_buy;
+				box.useprint_index_2 = mystery_box_useprint_take;
+				if (map_compatibility_mode == MAP_COMPAT_BETA)
+					box.scale = 0.75;
+				setmodel(box, mystery_box_model);
+				setsize(box, VEC_HULL2_MIN, VEC_HULL2_MAX);
+				setorigin(box, spot.origin);
+				setmodel(spot, "");
+				MBOX_PlayMoveEffects(box);
+			}
+
+			if (game_modifiers.gameplay.powerups.powerup_fire_sale.music != "") {
+				entity speaker = spawn();
+				speaker.classname = "fire_sale_speaker";
+				setorigin(speaker, spot.origin);
+			}
+		}
+	}
+
+	fire_sale_controller.nextthink = fire_sale_finished;
+	for (entity speaker = find(world, classname, "fire_sale_speaker"); speaker; speaker = find(speaker, classname, "fire_sale_speaker"))
+		sound(speaker, CHAN_BODY, game_modifiers.gameplay.powerups.powerup_fire_sale.music, 0.22, 1, 100, SOUNDFLAG_KEEP_INAUDIBLE);
 };

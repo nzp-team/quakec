@@ -1,5 +1,5 @@
 /*
-	server/entities/perk_a_cola.qc
+	server/entities/perk_a_cola/perk_a_cola.qc
 
 	Perks-A-Cola Entity Logic
 
@@ -25,13 +25,16 @@
 
 */
 
-float backupWepSkin;
+.float perk_weapon_skin;
 float sound_perk_delay; 
 void(entity person) W_HideCrosshair;
 void(entity client) Gamemode_DrinkPerk;
 float(entity client, float current_price) Gamemode_GetPerkMachinePrice;
 float(float current_max_health, float current_perks) Gamemode_GetMaxHealthForPlayer;
 string(string taunt) Gamemode_GetGoodByeTaunt;
+
+.string model2;
+.entity perk_model2_ent;
 
 //
 // --------------------
@@ -71,6 +74,9 @@ float(entity recipient, float perk) Perk_Apply =
 
 	recipient.perks = recipient.perks | perk;
 
+	if (perk & P_DOUBLE)
+		nzp_setdoubletapver(recipient, recipient.has_doubletap_damage_buff);
+
 	// Instant re-gen, set health to Jugg health.
 	if (perk & P_JUG) {
 		float health_value = game_modifiers.gameplay.perksacola.perk_juggernog_player_health;
@@ -84,7 +90,7 @@ float(entity recipient, float perk) Perk_Apply =
 
 	recipient.max_health = recipient.health = Gamemode_GetMaxHealthForPlayer(recipient.max_health, recipient.perks);
 
-	if (recipient.perks == P_ALL)
+	if ((perk & P_ALL) && (recipient.perks & P_ALL) == P_ALL)
 		GiveAchievement(6, recipient);
 
 	sound_perk_delay = time + 4.5;
@@ -116,7 +122,7 @@ void GivePerk(optional float p) {
 	Perk_Apply(self, perk);
 
 	self.isBuying = false;
-	self.weaponskin = backupWepSkin;
+	self.weaponskin = self.perk_weapon_skin;
 	self.perk_delay = self.fire_delay;
 
 	Weapon_PlayViewModelAnimation(ANIM_TAKE_OUT, ReturnWeaponModel, 0);
@@ -127,13 +133,13 @@ void GivePerk(optional float p) {
 // Gives Perk Bottle and jumps to GivePerk(p)
 //
 void DrinkPerk() {
-	float perk = self.style;
 	entity machine = self.usedent;
 
 	// Set the Perk Skin based on the Perk sequence.
 	// NOTE: If you add perks, you will either need to append
 	// the MDL with a tool like QuArK or add an edge-case
 	// after this instruction to have a valid skin.
+	self.perk_weapon_skin = self.weaponskin;
 	self.weaponskin = machine.sequence - 1;	
 
 	self.maxspeed *= GetWeaponWalkSpeed(self.perks, self.weapon);
@@ -143,13 +149,25 @@ void DrinkPerk() {
 	Set_W_Frame (machine.weapon_animduration, machine.weapon2_animduration, 2.25, 0, PERK, GivePerk, machine.weapon2model, true, S_RIGHT, true);
 	Sound_PlaySound(self, machine.oldmodel, SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
 
-	// Communicate to our engines that this client should display correct Double-Tap icon.
-	if (self.style == P_DOUBLE) {
-		nzp_setdoubletapver(self, self.has_doubletap_damage_buff);
-	}
-
 	Gamemode_DrinkPerk(self);
 }
+
+//
+// Perk_StartDrink(player, machine, perk)
+// Puts away the player's weapon before drawing the bottle.
+//
+void(entity player, entity machine, float perk) Perk_StartDrink =
+{
+	entity previous = self;
+	self = player;
+	self.style = perk;
+	self.usedent = machine;
+	self.isBuying = true;
+	self.sprinting = false;
+	self.zoom = 0;
+	Weapon_PlayViewModelAnimation(ANIM_PUT_AWAY, DrinkPerk, getWeaponDelay(self.weapon, PUTOUT));
+	self = previous;
+};
 
 //
 // SpawnSpark(where, time_alive)
@@ -183,6 +201,23 @@ void(vector where, float time_alive) SpawnSpark =
 }
 
 //
+// Perk_SyncModel2(machine)
+// Updates the optional second model at the machine's origin.
+//
+void(entity machine) Perk_SyncModel2 =
+{
+	entity overlay = machine.perk_model2_ent;
+	if (!overlay)
+		return;
+
+	string visible_model = machine.model != "" ? machine.model2 : "";
+	if (overlay.model != visible_model)
+		setmodel(overlay, visible_model);
+	overlay.angles = machine.angles;
+	setorigin(overlay, machine.origin);
+};
+
+//
 // ReviveGoAway()
 // Called when the max amount of solo revives have been used.
 // Does a little animation and then 'teleports' away.
@@ -194,6 +229,7 @@ void() Perk_StopLeaveAnimation =
 	self.nextthink = 0;
 
 	setmodel(self, "");
+	Perk_SyncModel2(self);
 	SpawnSpark(self.origin, 0.65); // Spawn a Spark at the position
 	self.origin = self.oldvelocity; // Restore old position
 	Light_None(self); // Remove light effect
@@ -208,6 +244,8 @@ void() Perk_MachineLeaveAnimation =
 		self.angles_z += 6;
 	else
 		self.angles_z -= 6;
+
+	Perk_SyncModel2(self);
 
 	if (self.angles_z - self.movement_z >= 20)
 		self.score = 1;
@@ -265,7 +303,7 @@ void() Perk_MachineGoAway =
 //
 void() touch_perk =
 {  
-	if (other.classname != "player" || other.downed || other.isBuying == true || !PlayerIsLooking(other, self))
+	if (other.classname != "player" || other.downed || other.weapon == W_DEATH || other.isBuying == true || !PlayerIsLooking(other, self))
 		return;
 
 	// Typically not allowed to purchase Perk-A-Colas while prone.
@@ -304,9 +342,6 @@ void() touch_perk =
 	else
 		perk_purchase_limit = self.perk_purchase_limit_solo;
 
-	// Back up weapon skin
-	backupWepSkin = other.weaponskin;
-
 	// Don't prompt if our hands are busy or we already have the perk
 	if (!(other.perks & self.style) &&
 		other.fire_delay < time && other.fire_delay2 < time &&
@@ -340,23 +375,12 @@ void() touch_perk =
 				self.ltime = time + self.anim_weapon_time;
 			}
 
-			// Pass along the Perk information to the Player to avoid complications later on, then Drink!
-			other.style = self.style;
-
-			// Double-Tap 2.0 flag set here
-			if (self.classname == "perk_double") {
+			if (self.classname == "perk_double")
 				other.has_doubletap_damage_buff = !(self.spawnflags & PERK_SPAWNFLAG_DOUBLETAPV1);
-			}
 
-			entity tempe = self; // Set machine to tempe
-			self = other; // Set self to client
-			self.usedent = tempe; // Set usedent to machine
-			self.isBuying = true; // To avoid canceling the animation from triggering
-			self.sprinting = false;
-			self.zoom = 0;
-			Weapon_PlayViewModelAnimation(ANIM_PUT_AWAY, DrinkPerk, getWeaponDelay(self.weapon, PUTOUT));
-			other = self; // Set other to client
-			self = tempe; // Set self to machine
+			entity player = other;
+			Perk_StartDrink(player, self, self.style);
+			other = player;
 
 			// If the player is Prone, for them to Crouch
 			if (other.stance == PLAYER_STANCE_PRONE)
@@ -499,25 +523,88 @@ void() setup_perk =
 // --------------------
 //
 
+void() Perk_RegisterUseprints =
+{
+	if (!self.useprint_string_1)
+		self.useprint_string_1 = "Hold %b to buy %s";
+
+	if (!self.useprint_string_2)
+		self.useprint_string_2 = "...";
+
+	if (!self.useprint_string_3)
+		self.useprint_string_3 = "It doesn't seem to be working..";
+
+	if (!self.useprint_string_4)
+		self.useprint_string_4 = "The Power must be Activated first";
+
+	if (!self.useprint_color_3)
+		self.useprint_color_3 = '1 0 0';
+
+	self.useprint_index_1 = Useprint_Register(self.useprint_string_1, self.useprint_color_1);
+	self.useprint_index_2 = Useprint_Register(self.useprint_string_2, self.useprint_color_2);
+	self.useprint_index_3 = Useprint_Register(self.useprint_string_3, self.useprint_color_3);
+	self.useprint_index_4 = Useprint_Register(self.useprint_string_4, self.useprint_color_4);
+};
+
+// Bottle model skins are zero-based. The drink animation uses the same order starting at one.
+var struct {
+	float perk;
+	string classname, name;
+} perk_bottles[] = {
+	{P_REVIVE, "perk_revive", "Quick Revive"},
+	{P_JUG, "perk_juggernog", "Jugger-Nog"},
+	{P_SPEED, "perk_speed", "Speed Cola"},
+	{P_DOUBLE, "perk_double", "Double Tap Root Beer"},
+	{P_STAMIN, "perk_staminup", "Stamin-Up"},
+	{P_FLOP, "perk_flopper", "PhD Flopper"},
+	{P_DEAD, "perk_deadshot", "Deadshot Daiquiri"},
+	{P_MULE, "perk_mule", "Mule Kick"},
+	{P_CHERRY, "perk_cherry", "Electric Cherry"},
+};
+
+// Unknown results use the first skin, as does the spinning bottle before an offer.
+float(float perk) Perk_BottleSkin =
+{
+	for (float i = 0; i < perk_bottles.length; i++) {
+		if (perk_bottles[i].perk == perk)
+			return i;
+	}
+	return 0;
+};
+
+string(float perk) Perk_OfferName =
+{
+	float skin = Perk_BottleSkin(perk);
+	if (perk_bottles[skin].perk != perk)
+		return "Perk-a-Cola";
+
+	string default_name = perk_bottles[skin].name;
+	entity machine = world;
+	while ((machine = find(machine, classname, perk_bottles[skin].classname))) {
+		if (machine.name != "" && machine.name != default_name)
+			return machine.name;
+	}
+	return default_name;
+};
+
 //
 // Perk_InitMachine()
 // Wrapper to provide clean-up for
 // Perk-A-Cola Spawn functions.
 //
-void(string perk_classname,
-string perk_name, string default_model,
+void(float perk_id, string default_model,
 float cost_solo, float cost_coop, float light_spawnflag,
 float purchase_limit_solo, float purchase_limit_coop,
-float require_power_solo, float require_power_coop,
-float drink_skin, float perk_id) Perk_InitMachine =
+float require_power_solo, float require_power_coop) Perk_InitMachine =
 {
 	//
 	// Set Default Stats for Compatibility
 	//
 
 	// Name
+	float skin = Perk_BottleSkin(perk_id);
 	if (!self.name)
-		self.name = perk_name;
+		self.name = perk_bottles[skin].name;
 
 	// Model
 	if (!self.model)
@@ -567,25 +654,12 @@ float drink_skin, float perk_id) Perk_InitMachine =
 	if (!self.perk_requires_power_coop)
 		self.perk_requires_power_coop = require_power_coop;
 
-	if (!self.useprint_string_1) 
-		self.useprint_string_1 = "Hold %b to buy %s";
-
-	if (!self.useprint_string_2) 
-		self.useprint_string_2 = "...";
-
-	if (!self.useprint_string_3) 
-		self.useprint_string_3 = "It doesn't seem to be working..";
-
-	if (!self.useprint_string_4) 
-		self.useprint_string_4 = "The Power must be Activated first";
-
-	if (!self.useprint_color_3) 
-		self.useprint_color_3 = '1 0 0';
-
 	// Precache if spawned naturally by the world.
 	if (time < 2) {
 		precache_model(self.model);
 		precache_model(self.weapon2model);
+		if (self.model2 != "")
+			precache_model(self.model2);
 
 		precache_sound(self.oldmodel);
 		precache_sound("sounds/machines/vend.wav");
@@ -597,68 +671,73 @@ float drink_skin, float perk_id) Perk_InitMachine =
 	self.solid = SOLID_TRIGGER;
 	setorigin(self, self.origin);
 	setmodel(self, self.model);
+	if (self.model2 != "") {
+		entity overlay = spawn();
+		overlay.movetype = MOVETYPE_FOLLOW;
+		overlay.solid = SOLID_NOT;
+		overlay.aiment = self;
+		self.perk_model2_ent = overlay;
+		Perk_SyncModel2(self);
+	}
 	setsize(self, VEC_HULL2_MIN, VEC_HULL2_MAX);
 	self.oldorigin = self.origin;
 	self.door_model_name = self.model;
-	self.classname = perk_classname;
+	self.classname = perk_bottles[skin].classname;
 	self.touch = touch_perk;
 	self.think = setup_perk;
 	self.nextthink = time + 0.1;
-	self.sequence = drink_skin;
+	self.sequence = skin + 1;
 	self.style = perk_id;
-	self.useprint_index_1 = Useprint_Register(self.useprint_string_1, self.useprint_color_1);
-	self.useprint_index_2 = Useprint_Register(self.useprint_string_2, self.useprint_color_2);
-	self.useprint_index_3 = Useprint_Register(self.useprint_string_3, self.useprint_color_3);
-	self.useprint_index_4 = Useprint_Register(self.useprint_string_4, self.useprint_color_4);
+	Perk_RegisterUseprints();
 };
 
 // Quick Revive
 void() perk_revive =
 {
-	Perk_InitMachine("perk_revive", "Quick Revive", PERK_QUICKREVIVE_DEFAULT_MODEL, 500, 1500,
-	PERK_SPAWNFLAG_CYANLIGHT, 3, 1000, -1, true, 1, P_REVIVE);
+	Perk_InitMachine(P_REVIVE, PERK_QUICKREVIVE_DEFAULT_MODEL, 500, 1500,
+	PERK_SPAWNFLAG_CYANLIGHT, 3, 1000, -1, true);
 };
 
 // PhD Flopper
 void() perk_flopper =
 {
-	Perk_InitMachine("perk_flopper", "PhD Flopper", PERK_PHDFLOPPER_DEFAULT_MODEL, 2000, 2000,
-	PERK_SPAWNFLAG_YELLOWLIGHT, 1000, 1000, true, true, 6, P_FLOP);
+	Perk_InitMachine(P_FLOP, PERK_PHDFLOPPER_DEFAULT_MODEL, 2000, 2000,
+	PERK_SPAWNFLAG_YELLOWLIGHT, 1000, 1000, true, true);
 };
 
 // Jugger-Nog
 void() perk_juggernog =
 {
-	Perk_InitMachine("perk_juggernog", "Jugger-Nog", PERK_JUGGERNOG_DEFAULT_MODEL, 2500, 2500,
-	PERK_SPAWNFLAG_PINKLIGHT, 1000, 1000, true, true, 2, P_JUG);
+	Perk_InitMachine(P_JUG, PERK_JUGGERNOG_DEFAULT_MODEL, 2500, 2500,
+	PERK_SPAWNFLAG_PINKLIGHT, 1000, 1000, true, true);
 };
 
 // Stamin-Up
 void() perk_staminup =
 {
-	Perk_InitMachine("perk_staminup", "Stamin-Up", PERK_STAMINUP_DEFAULT_MODEL, 2000, 2000,
-	PERK_SPAWNFLAG_YELLOWLIGHT, 1000, 1000, true, true, 5, P_STAMIN);
+	Perk_InitMachine(P_STAMIN, PERK_STAMINUP_DEFAULT_MODEL, 2000, 2000,
+	PERK_SPAWNFLAG_YELLOWLIGHT, 1000, 1000, true, true);
 };
 
 // Speed Cola
 void() perk_speed =
 {
-	Perk_InitMachine("perk_speed", "Speed Cola", PERK_SPEEDCOLA_DEFAULT_MODEL, 3000, 3000,
-	PERK_SPAWNFLAG_LIMELIGHT, 1000, 1000, true, true, 3, P_SPEED);
+	Perk_InitMachine(P_SPEED, PERK_SPEEDCOLA_DEFAULT_MODEL, 3000, 3000,
+	PERK_SPAWNFLAG_LIMELIGHT, 1000, 1000, true, true);
 };
 
 // Double Tap Door Beer
 void() perk_double =
 {
-	Perk_InitMachine("perk_double", "Double Tap Root Beer", PERK_DOUBLETAP_DEFAULT_MODEL, 2000, 2000,
-	PERK_SPAWNFLAG_YELLOWLIGHT, 1000, 1000, true, true, 4, P_DOUBLE);
+	Perk_InitMachine(P_DOUBLE, PERK_DOUBLETAP_DEFAULT_MODEL, 2000, 2000,
+	PERK_SPAWNFLAG_YELLOWLIGHT, 1000, 1000, true, true);
 };
 
 // Deadshot Daiquiri
 void() perk_deadshot =
 {
-	Perk_InitMachine("perk_deadshot", "Deadshot Daiquiri", PERK_DEADSHOT_DEFAULT_MODEL, 1500, 1500,
-	PERK_SPAWNFLAG_YELLOWLIGHT, 1000, 1000, true, true, 7, P_DEAD);
+	Perk_InitMachine(P_DEAD, PERK_DEADSHOT_DEFAULT_MODEL, 1500, 1500,
+	PERK_SPAWNFLAG_YELLOWLIGHT, 1000, 1000, true, true);
 };
 // naievil -- older maps compatability
 void() perk_dead = { perk_deadshot();}
@@ -666,9 +745,17 @@ void() perk_dead = { perk_deadshot();}
 // Mule Kick
 void() perk_mule =
 {
-	Perk_InitMachine("perk_mule", "Mule Kick", PERK_MULEKICK_DEFAULT_MODEL, 4000, 4000,
-	PERK_SPAWNFLAG_LIMELIGHT, 1000, 1000, true, true, 8, P_MULE);
+	Perk_InitMachine(P_MULE, PERK_MULEKICK_DEFAULT_MODEL, 4000, 4000,
+	PERK_SPAWNFLAG_LIMELIGHT, 1000, 1000, true, true);
 }
+
+// Electric Cherry
+void() perk_cherry =
+{
+	precache_sound("sounds/machines/cherry.wav");
+	Perk_InitMachine(P_CHERRY, PERK_CHERRY_DEFAULT_MODEL, 2000, 2000,
+	PERK_SPAWNFLAG_YELLOWLIGHT, 1000, 1000, true, true);
+};
 
 //
 // Random Perk-A-Cola
@@ -682,6 +769,7 @@ void() perk_mule =
 #define SPAWNFLAG_PERKRANDOM_STAMINUP		32
 #define SPAWNFLAG_PERKRANDOM_DEADSHOT		64
 #define SPAWNFLAG_PERKRANDOM_MULEKICK		128
+#define SPAWNFLAG_PERKRANDOM_CHERRY			256
 
 float perk_random_placed; // bitfield to track what perk_random ents have placed.
 
@@ -705,6 +793,7 @@ void(string perk_classname, void() spawnfunc) Perk_RandomAssign =
 	else {
 		setorigin(machine, self.origin);
 		machine.angles = self.angles;
+		Perk_SyncModel2(machine);
 
 		// .oldorigin is used by resets or updates, we do not
 		// want to teleport the machine back to its idle state
@@ -724,61 +813,68 @@ void() Perk_RandomDecide =
 
 	// If a perk_random entity has already placed down a Perk-A-Cola
 	// given it's respective spawnflag, remove it from the ent selection.
-	for(i = 1; i < 256; i *= 2) {
+	for(i = 1; i <= SPAWNFLAG_PERKRANDOM_CHERRY; i *= 2) {
 		if ((perk_random_placed & i) && (self.spawnflags & i))
 			self.spawnflags -= self.spawnflags & i;
 	}
 
-	// Choose which of the eight machines we want to become, if permitted.
+	// Choose which machine we want to become, if permitted.
+	float num_perks = (self.spawnflags & SPAWNFLAG_PERKRANDOM_CHERRY) ? 9 : 8;
 	float num_attempts;
 	for(num_attempts = 64; num_attempts > 0; num_attempts--) {
 		i = random();
 		// Quick Revive
-		if (i < (1/8) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_QUICKREVIVE)) {
+		if (i < (1/num_perks) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_QUICKREVIVE)) {
 			Perk_RandomAssign("perk_revive", perk_revive);
 			perk_random_placed += SPAWNFLAG_PERKRANDOM_QUICKREVIVE;
 			break;
 		}
 		// Jugger-Nog 
-		else if (i < (2/8) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_JUGGERNOG)) {
+		else if (i < (2/num_perks) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_JUGGERNOG)) {
 			Perk_RandomAssign("perk_juggernog", perk_juggernog);
 			perk_random_placed += SPAWNFLAG_PERKRANDOM_JUGGERNOG;
 			break;
 		}
 		// Speed Cola
-		else if (i < (3/8) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_SPEEDCOLA)) {
+		else if (i < (3/num_perks) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_SPEEDCOLA)) {
 			Perk_RandomAssign("perk_speed", perk_speed);
 			perk_random_placed += SPAWNFLAG_PERKRANDOM_SPEEDCOLA;
 			break;
 		}
 		// Double Tap
-		else if (i < (4/8) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_DOUBLETAP)) {
+		else if (i < (4/num_perks) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_DOUBLETAP)) {
 			Perk_RandomAssign("perk_double", perk_double);
 			perk_random_placed += SPAWNFLAG_PERKRANDOM_DOUBLETAP;
 			break;
 		}
 		// PhD Flopper
-		else if (i < (5/8) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_PHDFLOPPER)) {
+		else if (i < (5/num_perks) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_PHDFLOPPER)) {
 			Perk_RandomAssign("perk_flopper", perk_flopper);
 			perk_random_placed += SPAWNFLAG_PERKRANDOM_PHDFLOPPER;
 			break;
 		}
 		// Stamin-Up
-		else if (i < (6/8) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_STAMINUP)) {
+		else if (i < (6/num_perks) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_STAMINUP)) {
 			Perk_RandomAssign("perk_staminup", perk_staminup);
 			perk_random_placed += SPAWNFLAG_PERKRANDOM_STAMINUP;
 			break;
 		}
 		// Deadshot Daiquiri
-		else if (i < (7/8) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_DEADSHOT)) {
+		else if (i < (7/num_perks) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_DEADSHOT)) {
 			Perk_RandomAssign("perk_deadshot", perk_deadshot);
 			perk_random_placed += SPAWNFLAG_PERKRANDOM_DEADSHOT;
 			break;
 		}
 		// Mule Kick
-		else if (i < 1 && (self.spawnflags & SPAWNFLAG_PERKRANDOM_MULEKICK)) {
+		else if (i < (8/num_perks) && (self.spawnflags & SPAWNFLAG_PERKRANDOM_MULEKICK)) {
 			Perk_RandomAssign("perk_mule", perk_mule);
 			perk_random_placed += SPAWNFLAG_PERKRANDOM_MULEKICK;
+			break;
+		}
+		// Electric Cherry
+		else if (self.spawnflags & SPAWNFLAG_PERKRANDOM_CHERRY) {
+			Perk_RandomAssign("perk_cherry", perk_cherry);
+			perk_random_placed += SPAWNFLAG_PERKRANDOM_CHERRY;
 			break;
 		}
 	}
@@ -805,6 +901,17 @@ void() Perk_RandomPrecaches =
 		precache_model(PERK_DEADSHOT_DEFAULT_MODEL);
 	if (self.spawnflags & SPAWNFLAG_PERKRANDOM_MULEKICK)
 		precache_model(PERK_MULEKICK_DEFAULT_MODEL);
+	if (self.spawnflags & SPAWNFLAG_PERKRANDOM_CHERRY) {
+		precache_model(PERK_CHERRY_DEFAULT_MODEL);
+		precache_sound("sounds/machines/cherry.wav");
+	}
+	if (self.model != "")
+		precache_model(self.model);
+	precache_model(self.weapon2model != "" ? self.weapon2model : "models/machines/v_perk.mdl");
+	precache_sound(self.oldmodel != "" ? self.oldmodel : "sounds/machines/perk_drink.wav");
+	precache_sound("sounds/machines/vend.wav");
+	if (self.model2 != "")
+		precache_model(self.model2);
 };
 
 void() perk_random =
@@ -818,6 +925,7 @@ void() perk_random =
 	// Perk-A-Colas in our spawnflags, in the event
 	// they are not already in the world (legacy mode).
 	Perk_RandomPrecaches();
+	Perk_RegisterUseprints();
 
 	// Link this entity so that moving existing Perk-A-Cola machines
 	// receive a viable teleport location.
@@ -841,6 +949,7 @@ void(string perk_classname) Perk_TurnPerkOff =
 	while(tempe != world) {
 		setmodel(tempe, tempe.door_model_name);
 		setorigin(tempe, tempe.oldorigin);
+		Perk_SyncModel2(tempe);
 		setsize(tempe, VEC_HULL2_MIN, VEC_HULL2_MAX);
 
 		Light_None(tempe);
@@ -865,12 +974,13 @@ void(string perk_classname) Perk_TurnPerkOff =
 //
 void() Perk_ResetPerkaColas =
 {
-	Perk_TurnPerkOff("perk_revive");		// Quick Revive
+	Perk_TurnPerkOff("perk_revive");	// Quick Revive
 	Perk_TurnPerkOff("perk_juggernog");	// Jugger-Nog
 	Perk_TurnPerkOff("perk_speed");		// Speed Cola
-	Perk_TurnPerkOff("perk_double");		// Double Tap Root Beer
+	Perk_TurnPerkOff("perk_double");	// Double Tap Root Beer
 	Perk_TurnPerkOff("perk_flopper");	// PhD Flopper
 	Perk_TurnPerkOff("perk_staminup");	// Stamin-Up
 	Perk_TurnPerkOff("perk_deadshot");	// Deadshot Daiquiri
 	Perk_TurnPerkOff("perk_mule");		// Mule Kick
+	Perk_TurnPerkOff("perk_cherry");	// Electric Cherry
 }

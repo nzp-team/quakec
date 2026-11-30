@@ -55,6 +55,12 @@ float zombie_groan_times[SOUND_MAX_ZOMBIE_GROANS];
 float weapon_explode_times[SOUND_MAX_WEAPON_EXPLODE];
 float environment_voice_times[SOUND_MAX_ENV_VOICE];
 
+void(float destination, entity source_ent, float channel) Sound_StopSound =
+{
+    WriteByte(destination, SVC_STOPSOUND);
+    WriteShort(destination, etof(source_ent) * 8 + channel);
+};
+
 float() Sound_GetEnvironmentVoice =
 {
     // Search for an available Explosion slot.

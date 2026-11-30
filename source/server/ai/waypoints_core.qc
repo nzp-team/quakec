@@ -27,6 +27,67 @@
 
 float waypoint_action;
 
+const float waypoint_mode_active = 2;
+
+void() Waypoint_InitMode =
+{
+	if (cvar("waypoint_mode") == waypoint_mode_active)
+		cvar_set("waypoint_mode", "0");
+};
+
+void(entity ent, optional float recycling) Zombie_Death_Cleanup;
+void(entity ent) Dog_Death_Cleanup;
+void() removeZombie;
+
+void(string actor_class) Waypoint_RemoveActors =
+{
+	entity oldself = self;
+	while ((self = find(world, classname, actor_class))) {
+		if (!self.goaldummy) {
+			remove(self);
+			continue;
+		}
+
+		if (actor_class == "ai_zombie")
+			Zombie_Death_Cleanup(self, true);
+		else
+			Dog_Death_Cleanup(self);
+		removeZombie();
+	}
+	self = oldself;
+};
+
+void(string door_class) Waypoint_DisableDoorCollision =
+{
+	for (entity door = find(world, classname, door_class); door; door = find(door, classname, door_class)) {
+		door.solid = SOLID_NOT;
+		setorigin(door, door.origin);
+	}
+};
+
+void() Waypoint_UpdateMode =
+{
+	float mode = cvar("waypoint_mode");
+	if (waypoint_mode) {
+		if (mode != waypoint_mode_active)
+			cvar_set("waypoint_mode", ftos(waypoint_mode_active));
+		return;
+	}
+	if (!mode)
+		return;
+
+	waypoint_mode = true;
+	cvar_set("waypoint_mode", ftos(waypoint_mode_active));
+	Waypoint_RemoveActors("ai_zombie");
+	Waypoint_RemoveActors("ai_dog");
+	for (entity node = find(world, classname, "waypoint"); node; node = find(node, classname, "waypoint"))
+		setmodel(node, node.targetname != "" ? "models/way/normal_way_door.spr" : "models/way/normal_way.spr");
+
+	Waypoint_DisableDoorCollision("door_nzp_cost");
+	Waypoint_DisableDoorCollision("door_nzp");
+	Waypoint_DisableDoorCollision("door");
+};
+
 void () Waypoint_Functions =
 {
 	switch (self.impulse)

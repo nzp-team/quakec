@@ -101,6 +101,13 @@ vector(float root, string path, vector fallback) Modifiers_ReadColor =
     ];
 };
 
+string(string current, string value) Modifiers_ReplaceString =
+{
+    string owned = value != "" ? strzone(value) : "";
+    if (current != "") strunzone(current);
+    return owned;
+};
+
 //
 // Modifiers_ReadString(root, path, current, initialize, fallback)
 // Parser strings are released after each file. Gameplay keeps its own copy.
@@ -108,13 +115,8 @@ vector(float root, string path, vector fallback) Modifiers_ReadColor =
 string(float root, string path, string current, float initialize, string fallback) Modifiers_ReadString =
 {
     float node = Json_GetPath(root, path);
-    string value, owned;
     if (!initialize && !node) return current;
-    value = Json_AsString(node, fallback);
-    owned = "";
-    if (value != "") owned = strzone(value);
-    if (current != "") strunzone(current);
-    return owned;
+    return Modifiers_ReplaceString(current, Json_AsString(node, fallback));
 };
 
 float(float root, string path, float capacity) Modifiers_CheckSoundArray =
@@ -178,7 +180,7 @@ float(float root) Modifiers_Validate =
     if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_weapon_upgrade", JNODE_OBJECT, 0, 0)) return false;
     if (!Modifiers_CheckValue(root, "gameplay.powerups.sounds", JNODE_OBJECT, 0, 0)) return false;
 	if (!Modifiers_CheckValue(root, "gameplay.global.all_items_cost_multiplier", JNODE_NUMBER, 0, 1000000)) return false;
-	if (!Modifiers_CheckValue(root, "gameplay.perksacola.perk_purchase_limit", JNODE_NUMBER, 0, 8)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.perksacola.perk_purchase_limit", JNODE_NUMBER, 0, 9)) return false;
 	if (!Modifiers_CheckValue(root, "gameplay.perksacola.perk_quickrevive_health_regeneration_multiplier", JNODE_NUMBER, 0.001, 1000000)) return false;
 	if (!Modifiers_CheckValue(root, "gameplay.perksacola.perk_juggernog_player_health", JNODE_NUMBER, 0.001, 1000000)) return false;
 	if (!Modifiers_CheckValue(root, "gameplay.perksacola.perk_speedcola_accelerates_barricade_repair", JNODE_BOOL, 0, 1000000)) return false;
@@ -247,6 +249,43 @@ float(float root) Modifiers_Validate =
 	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_free_perk.show_toast", JNODE_BOOL, 0, 1000000)) return false;
 	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_free_perk.model", JNODE_STRING, 0, 1000000)) return false;
 	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_free_perk.voiceover", JNODE_STRING, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_fire_sale", JNODE_OBJECT, 0, 0)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_fire_sale.enabled", JNODE_BOOL, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_fire_sale.chance_to_allow_in_rotation", JNODE_NUMBER, 0, 1)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_fire_sale.disabled_before_round", JNODE_NUMBER, 0, 1000000)) return false;
+    if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_fire_sale.mystery_box_move_requirement", JNODE_NUMBER, 0, 1000000)) return false;
+    float fire_sale_moves = Json_GetFloatPath(root, "gameplay.powerups.powerup_fire_sale.mystery_box_move_requirement", 0);
+    if (fire_sale_moves != floor(fire_sale_moves)) {
+        Json_Fail("gameplay.powerups.powerup_fire_sale.mystery_box_move_requirement must be an integer");
+        return false;
+    }
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_fire_sale.duration", JNODE_NUMBER, 0.1, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_fire_sale.box_cost", JNODE_NUMBER, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_fire_sale.toast", JNODE_STRING, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_fire_sale.show_toast", JNODE_BOOL, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_fire_sale.model", JNODE_STRING, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_fire_sale.voiceover", JNODE_STRING, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_fire_sale.music", JNODE_STRING, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_bonfire_sale", JNODE_OBJECT, 0, 0)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_bonfire_sale.enabled", JNODE_BOOL, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_bonfire_sale.chance_to_allow_in_rotation", JNODE_NUMBER, 0, 1)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_bonfire_sale.disabled_before_round", JNODE_NUMBER, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_bonfire_sale.duration", JNODE_NUMBER, 0.1, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_bonfire_sale.packapunch_cost", JNODE_NUMBER, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_bonfire_sale.toast", JNODE_STRING, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_bonfire_sale.show_toast", JNODE_BOOL, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_bonfire_sale.model", JNODE_STRING, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_bonfire_sale.voiceover", JNODE_STRING, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_death_machine", JNODE_OBJECT, 0, 0)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_death_machine.enabled", JNODE_BOOL, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_death_machine.chance_to_allow_in_rotation", JNODE_NUMBER, 0, 1)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_death_machine.disabled_before_round", JNODE_NUMBER, 0, 1000000)) return false;
+    if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_death_machine.power_or_quick_revive_required", JNODE_BOOL, 0, 0)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_death_machine.duration", JNODE_NUMBER, 0.1, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_death_machine.toast", JNODE_STRING, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_death_machine.show_toast", JNODE_BOOL, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_death_machine.model", JNODE_STRING, 0, 1000000)) return false;
+	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_death_machine.voiceover", JNODE_STRING, 0, 1000000)) return false;
 	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_bonus_points.enabled", JNODE_BOOL, 0, 1000000)) return false;
 	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_bonus_points.chance_to_allow_in_rotation", JNODE_NUMBER, 0, 1)) return false;
 	if (!Modifiers_CheckValue(root, "gameplay.powerups.powerup_bonus_points.disabled_before_round", JNODE_NUMBER, 0, 1000000)) return false;
@@ -269,7 +308,7 @@ float(float root) Modifiers_Validate =
 	if (!Modifiers_CheckValue(root, "gameplay.ai.zombie.walk_styles.can_jog", JNODE_BOOL, 0, 1000000)) return false;
 	if (!Modifiers_CheckValue(root, "gameplay.ai.zombie.walk_styles.can_sprint", JNODE_BOOL, 0, 1000000)) return false;
 	if (!Modifiers_CheckValue(root, "gameplay.ai.zombie.walk_styles.can_super_sprint", JNODE_BOOL, 0, 1000000)) return false;
-	if (!Modifiers_CheckArray(root, "gameplay.powerups.powerup_free_perk.allowed_perksacola", 8)) return false;
+	if (!Modifiers_CheckArray(root, "gameplay.powerups.powerup_free_perk.allowed_perksacola", 9)) return false;
 	if (!Modifiers_CheckArray(root, "gameplay.ai.zombie.sounds.attack", 12)) return false;
 	if (!Modifiers_CheckArray(root, "gameplay.ai.zombie.sounds.death", 12)) return false;
 	if (!Modifiers_CheckArray(root, "gameplay.ai.zombie.sounds.shout", 12)) return false;
@@ -291,6 +330,7 @@ float(float root) Modifiers_Validate =
 		return false;
 	}
     if (!Modifiers_CheckValue(root, "gameplay.rounds.delay_between_rounds", JNODE_NUMBER, 0, 1000000)) return false;
+    if (!Modifiers_CheckValue(root, "gameplay.rounds.game_over_duration", JNODE_NUMBER, 9, 1000000)) return false;
     if (!Modifiers_CheckValue(root, "gameplay.rounds.ai_spawn_delay_reduction_multiplier", JNODE_NUMBER, 0, 1000000)) return false;
     if (!Modifiers_CheckValue(root, "gameplay.rounds.sounds.game_start", JNODE_STRING, 0, 0)) return false;
     if (!Modifiers_CheckSoundArray(root, "gameplay.rounds.sounds.new_round", 4)) return false;
@@ -309,8 +349,12 @@ float(float root) Modifiers_Validate =
     if (!Modifiers_CheckValue(root, "interface.perksacola.graphics.flopper", JNODE_STRING, 0, 0)) return false;
     if (!Modifiers_CheckValue(root, "interface.perksacola.graphics.deadshot", JNODE_STRING, 0, 0)) return false;
     if (!Modifiers_CheckValue(root, "interface.perksacola.graphics.mulekick", JNODE_STRING, 0, 0)) return false;
+    if (!Modifiers_CheckValue(root, "interface.perksacola.graphics.electric_cherry", JNODE_STRING, 0, 0)) return false;
     if (!Modifiers_CheckValue(root, "interface.powerups.graphics.insta_kill", JNODE_STRING, 0, 0)) return false;
     if (!Modifiers_CheckValue(root, "interface.powerups.graphics.double_points", JNODE_STRING, 0, 0)) return false;
+    if (!Modifiers_CheckValue(root, "interface.powerups.graphics.fire_sale", JNODE_STRING, 0, 0)) return false;
+    if (!Modifiers_CheckValue(root, "interface.powerups.graphics.bonfire_sale", JNODE_STRING, 0, 0)) return false;
+    if (!Modifiers_CheckValue(root, "interface.powerups.graphics.death_machine", JNODE_STRING, 0, 0)) return false;
     if (!Modifiers_CheckValue(root, "interface.rounds.position_style", JNODE_STRING, 0, 0)) return false;
     if (!Modifiers_CheckValue(root, "interface.rounds.skip_intro", JNODE_BOOL, 0, 0)) return false;
     if (!Modifiers_CheckValue(root, "interface.rounds.use_tally_marks_until_round", JNODE_NUMBER, 0, 1000000)) return false;
@@ -320,6 +364,9 @@ float(float root) Modifiers_Validate =
     if (!Modifiers_CheckValue(root, "interface.equipment.graphics.dpad", JNODE_STRING, 0, 0)) return false;
     if (!Modifiers_CheckValue(root, "interface.equipment.graphics.grenade", JNODE_STRING, 0, 0)) return false;
     if (!Modifiers_CheckValue(root, "interface.equipment.graphics.bouncing_betty", JNODE_STRING, 0, 0)) return false;
+    if (!Modifiers_CheckValue(root, "interface.equipment.graphics.monkey_bomb", JNODE_STRING, 0, 0)) return false;
+    if (!Modifiers_CheckValue(root, "interface.equipment.graphics.sticky_bomb", JNODE_STRING, 0, 0)) return false;
+    if (!Modifiers_CheckValue(root, "interface.equipment.graphics.underbarrel", JNODE_STRING, 0, 0)) return false;
     if (!Modifiers_CheckValue(root, "interface.score.graphics.score_background_full", JNODE_STRING, 0, 0)) return false;
     if (!Modifiers_CheckValue(root, "interface.score.graphics.score_background_condensed", JNODE_STRING, 0, 0)) return false;
     if (!Modifiers_CheckValue(root, "interface.perksacola.position_style", JNODE_STRING, 0, 0)) return false;
@@ -435,7 +482,7 @@ void(float config_root, float initialize) Modifiers_ApplyValues =
     game_modifiers.gameplay.powerups.powerup_free_perk.awarded_score_if_no_perk_obtained = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_free_perk.awarded_score_if_no_perk_obtained", initialize ? 0 : game_modifiers.gameplay.powerups.powerup_free_perk.awarded_score_if_no_perk_obtained);
     array_root = Json_GetPath(config_root, "gameplay.powerups.powerup_free_perk.allowed_perksacola");
     if (initialize || array_root) {
-        for (float i = 0; i < 8; i++) {
+        for (float i = 0; i < 9; i++) {
             if (game_modifiers.gameplay.powerups.powerup_free_perk.allowed_perksacola[i] != "") strunzone(game_modifiers.gameplay.powerups.powerup_free_perk.allowed_perksacola[i]);
             game_modifiers.gameplay.powerups.powerup_free_perk.allowed_perksacola[i] = "";
             string value = Json_ArrayStringAt(array_root, i, "");
@@ -458,6 +505,37 @@ void(float config_root, float initialize) Modifiers_ApplyValues =
     game_modifiers.gameplay.powerups.powerup_free_perk.voiceover = Modifiers_ReadString(config_root, "gameplay.powerups.powerup_free_perk.voiceover", game_modifiers.gameplay.powerups.powerup_free_perk.voiceover, initialize, "");
 
     // MARK: Bonus Points Power-Up
+    game_modifiers.gameplay.powerups.powerup_fire_sale.enabled = Json_GetBoolPath(config_root, "gameplay.powerups.powerup_fire_sale.enabled", initialize ? false : game_modifiers.gameplay.powerups.powerup_fire_sale.enabled);
+    game_modifiers.gameplay.powerups.powerup_fire_sale.chance_to_allow_in_rotation = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_fire_sale.chance_to_allow_in_rotation", initialize ? 1 : game_modifiers.gameplay.powerups.powerup_fire_sale.chance_to_allow_in_rotation);
+    game_modifiers.gameplay.powerups.powerup_fire_sale.disabled_before_round = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_fire_sale.disabled_before_round", initialize ? 0 : game_modifiers.gameplay.powerups.powerup_fire_sale.disabled_before_round);
+    game_modifiers.gameplay.powerups.powerup_fire_sale.mystery_box_move_requirement = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_fire_sale.mystery_box_move_requirement", initialize ? 1 : game_modifiers.gameplay.powerups.powerup_fire_sale.mystery_box_move_requirement);
+    game_modifiers.gameplay.powerups.powerup_fire_sale.duration = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_fire_sale.duration", initialize ? 30 : game_modifiers.gameplay.powerups.powerup_fire_sale.duration);
+    game_modifiers.gameplay.powerups.powerup_fire_sale.box_cost = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_fire_sale.box_cost", initialize ? 10 : game_modifiers.gameplay.powerups.powerup_fire_sale.box_cost);
+    game_modifiers.gameplay.powerups.powerup_fire_sale.toast = Modifiers_ReadString(config_root, "gameplay.powerups.powerup_fire_sale.toast", game_modifiers.gameplay.powerups.powerup_fire_sale.toast, initialize, "Fire Sale!");
+    game_modifiers.gameplay.powerups.powerup_fire_sale.show_toast = Json_GetBoolPath(config_root, "gameplay.powerups.powerup_fire_sale.show_toast", initialize ? false : game_modifiers.gameplay.powerups.powerup_fire_sale.show_toast);
+    game_modifiers.gameplay.powerups.powerup_fire_sale.model = Modifiers_ReadString(config_root, "gameplay.powerups.powerup_fire_sale.model", game_modifiers.gameplay.powerups.powerup_fire_sale.model, initialize, "models/pu/firesale.mdl");
+    game_modifiers.gameplay.powerups.powerup_fire_sale.voiceover = Modifiers_ReadString(config_root, "gameplay.powerups.powerup_fire_sale.voiceover", game_modifiers.gameplay.powerups.powerup_fire_sale.voiceover, initialize, "");
+    game_modifiers.gameplay.powerups.powerup_fire_sale.music = Modifiers_ReadString(config_root, "gameplay.powerups.powerup_fire_sale.music", game_modifiers.gameplay.powerups.powerup_fire_sale.music, initialize, "sounds/pu/sale.wav");
+
+    game_modifiers.gameplay.powerups.powerup_bonfire_sale.enabled = Json_GetBoolPath(config_root, "gameplay.powerups.powerup_bonfire_sale.enabled", initialize ? false : game_modifiers.gameplay.powerups.powerup_bonfire_sale.enabled);
+    game_modifiers.gameplay.powerups.powerup_bonfire_sale.chance_to_allow_in_rotation = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_bonfire_sale.chance_to_allow_in_rotation", initialize ? 0 : game_modifiers.gameplay.powerups.powerup_bonfire_sale.chance_to_allow_in_rotation);
+    game_modifiers.gameplay.powerups.powerup_bonfire_sale.disabled_before_round = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_bonfire_sale.disabled_before_round", initialize ? 0 : game_modifiers.gameplay.powerups.powerup_bonfire_sale.disabled_before_round);
+    game_modifiers.gameplay.powerups.powerup_bonfire_sale.duration = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_bonfire_sale.duration", initialize ? 30 : game_modifiers.gameplay.powerups.powerup_bonfire_sale.duration);
+    game_modifiers.gameplay.powerups.powerup_bonfire_sale.packapunch_cost = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_bonfire_sale.packapunch_cost", initialize ? 1000 : game_modifiers.gameplay.powerups.powerup_bonfire_sale.packapunch_cost);
+    game_modifiers.gameplay.powerups.powerup_bonfire_sale.toast = Modifiers_ReadString(config_root, "gameplay.powerups.powerup_bonfire_sale.toast", game_modifiers.gameplay.powerups.powerup_bonfire_sale.toast, initialize, "Bonfire Sale!");
+    game_modifiers.gameplay.powerups.powerup_bonfire_sale.show_toast = Json_GetBoolPath(config_root, "gameplay.powerups.powerup_bonfire_sale.show_toast", initialize ? false : game_modifiers.gameplay.powerups.powerup_bonfire_sale.show_toast);
+    game_modifiers.gameplay.powerups.powerup_bonfire_sale.model = Modifiers_ReadString(config_root, "gameplay.powerups.powerup_bonfire_sale.model", game_modifiers.gameplay.powerups.powerup_bonfire_sale.model, initialize, "models/pu/bonfire.mdl");
+    game_modifiers.gameplay.powerups.powerup_bonfire_sale.voiceover = Modifiers_ReadString(config_root, "gameplay.powerups.powerup_bonfire_sale.voiceover", game_modifiers.gameplay.powerups.powerup_bonfire_sale.voiceover, initialize, "sounds/pu/fire_sale.wav");
+    game_modifiers.gameplay.powerups.powerup_death_machine.enabled = Json_GetBoolPath(config_root, "gameplay.powerups.powerup_death_machine.enabled", initialize ? false : game_modifiers.gameplay.powerups.powerup_death_machine.enabled);
+    game_modifiers.gameplay.powerups.powerup_death_machine.chance_to_allow_in_rotation = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_death_machine.chance_to_allow_in_rotation", initialize ? 1 : game_modifiers.gameplay.powerups.powerup_death_machine.chance_to_allow_in_rotation);
+    game_modifiers.gameplay.powerups.powerup_death_machine.disabled_before_round = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_death_machine.disabled_before_round", initialize ? 0 : game_modifiers.gameplay.powerups.powerup_death_machine.disabled_before_round);
+    game_modifiers.gameplay.powerups.powerup_death_machine.power_or_quick_revive_required = Json_GetBoolPath(config_root, "gameplay.powerups.powerup_death_machine.power_or_quick_revive_required", initialize ? true : game_modifiers.gameplay.powerups.powerup_death_machine.power_or_quick_revive_required);
+    game_modifiers.gameplay.powerups.powerup_death_machine.duration = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_death_machine.duration", initialize ? 30 : game_modifiers.gameplay.powerups.powerup_death_machine.duration);
+    game_modifiers.gameplay.powerups.powerup_death_machine.toast = Modifiers_ReadString(config_root, "gameplay.powerups.powerup_death_machine.toast", game_modifiers.gameplay.powerups.powerup_death_machine.toast, initialize, "Death Machine!");
+    game_modifiers.gameplay.powerups.powerup_death_machine.show_toast = Json_GetBoolPath(config_root, "gameplay.powerups.powerup_death_machine.show_toast", initialize ? false : game_modifiers.gameplay.powerups.powerup_death_machine.show_toast);
+    game_modifiers.gameplay.powerups.powerup_death_machine.model = Modifiers_ReadString(config_root, "gameplay.powerups.powerup_death_machine.model", game_modifiers.gameplay.powerups.powerup_death_machine.model, initialize, "models/pu/deathmachine!.mdl");
+    game_modifiers.gameplay.powerups.powerup_death_machine.voiceover = Modifiers_ReadString(config_root, "gameplay.powerups.powerup_death_machine.voiceover", game_modifiers.gameplay.powerups.powerup_death_machine.voiceover, initialize, "sounds/pu/death_machine.wav");
+
     game_modifiers.gameplay.powerups.powerup_bonus_points.enabled = Json_GetBoolPath(config_root, "gameplay.powerups.powerup_bonus_points.enabled", initialize ? false : game_modifiers.gameplay.powerups.powerup_bonus_points.enabled);
     game_modifiers.gameplay.powerups.powerup_bonus_points.chance_to_allow_in_rotation = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_bonus_points.chance_to_allow_in_rotation", initialize ? 1 : game_modifiers.gameplay.powerups.powerup_bonus_points.chance_to_allow_in_rotation);
     game_modifiers.gameplay.powerups.powerup_bonus_points.disabled_before_round = Json_GetFloatPath(config_root, "gameplay.powerups.powerup_bonus_points.disabled_before_round", initialize ? 0 : game_modifiers.gameplay.powerups.powerup_bonus_points.disabled_before_round);
@@ -566,6 +644,7 @@ void(float config_root, float initialize) Modifiers_ApplyValues =
 
     // MARK: Round and HUD configuration
     game_modifiers.gameplay.rounds.delay_between_rounds = Json_GetFloatPath(config_root, "gameplay.rounds.delay_between_rounds", initialize ? 10 : game_modifiers.gameplay.rounds.delay_between_rounds);
+    game_modifiers.gameplay.rounds.game_over_duration = Json_GetFloatPath(config_root, "gameplay.rounds.game_over_duration", initialize ? 37 : game_modifiers.gameplay.rounds.game_over_duration);
     game_modifiers.gameplay.rounds.ai_spawn_delay_reduction_multiplier = Json_GetFloatPath(config_root, "gameplay.rounds.ai_spawn_delay_reduction_multiplier", initialize ? 1 : game_modifiers.gameplay.rounds.ai_spawn_delay_reduction_multiplier);
     game_modifiers.gameplay.rounds.sounds.game_start = Modifiers_ReadString(config_root, "gameplay.rounds.sounds.game_start", game_modifiers.gameplay.rounds.sounds.game_start, initialize, "sounds/rounds/splash1.wav");
     array_root = Json_GetPath(config_root, "gameplay.rounds.sounds.new_round");
@@ -617,8 +696,12 @@ void(float config_root, float initialize) Modifiers_ApplyValues =
     game_modifiers.interface.perksacola.graphics.flopper = Modifiers_ReadString(config_root, "interface.perksacola.graphics.flopper", game_modifiers.interface.perksacola.graphics.flopper, initialize, "gfx/hud/flopper");
     game_modifiers.interface.perksacola.graphics.deadshot = Modifiers_ReadString(config_root, "interface.perksacola.graphics.deadshot", game_modifiers.interface.perksacola.graphics.deadshot, initialize, "gfx/hud/dead");
     game_modifiers.interface.perksacola.graphics.mulekick = Modifiers_ReadString(config_root, "interface.perksacola.graphics.mulekick", game_modifiers.interface.perksacola.graphics.mulekick, initialize, "gfx/hud/mule");
+    game_modifiers.interface.perksacola.graphics.electric_cherry = Modifiers_ReadString(config_root, "interface.perksacola.graphics.electric_cherry", game_modifiers.interface.perksacola.graphics.electric_cherry, initialize, "gfx/hud/default/perks/cherry");
     game_modifiers.interface.powerups.graphics.insta_kill = Modifiers_ReadString(config_root, "interface.powerups.graphics.insta_kill", game_modifiers.interface.powerups.graphics.insta_kill, initialize, "gfx/hud/in_kill");
     game_modifiers.interface.powerups.graphics.double_points = Modifiers_ReadString(config_root, "interface.powerups.graphics.double_points", game_modifiers.interface.powerups.graphics.double_points, initialize, "gfx/hud/2x");
+    game_modifiers.interface.powerups.graphics.fire_sale = Modifiers_ReadString(config_root, "interface.powerups.graphics.fire_sale", game_modifiers.interface.powerups.graphics.fire_sale, initialize, "gfx/hud/default/powerups/fire_sale");
+    game_modifiers.interface.powerups.graphics.bonfire_sale = Modifiers_ReadString(config_root, "interface.powerups.graphics.bonfire_sale", game_modifiers.interface.powerups.graphics.bonfire_sale, initialize, "gfx/hud/default/powerups/bonfire_sale");
+    game_modifiers.interface.powerups.graphics.death_machine = Modifiers_ReadString(config_root, "interface.powerups.graphics.death_machine", game_modifiers.interface.powerups.graphics.death_machine, initialize, "gfx/hud/default/powerups/death_machine");
     game_modifiers.interface.rounds.position_style = Modifiers_ReadString(config_root, "interface.rounds.position_style", game_modifiers.interface.rounds.position_style, initialize, "bottom_left");
     game_modifiers.interface.rounds.skip_intro = Json_GetBoolPath(config_root, "interface.rounds.skip_intro", initialize ? false : game_modifiers.interface.rounds.skip_intro);
     game_modifiers.interface.rounds.use_tally_marks_until_round = Json_GetFloatPath(config_root, "interface.rounds.use_tally_marks_until_round", initialize ? 11 : game_modifiers.interface.rounds.use_tally_marks_until_round);
@@ -663,6 +746,9 @@ void(float config_root, float initialize) Modifiers_ApplyValues =
     game_modifiers.interface.equipment.graphics.dpad = Modifiers_ReadString(config_root, "interface.equipment.graphics.dpad", game_modifiers.interface.equipment.graphics.dpad, initialize, "gfx/hud/default/equipment/dpad");
     game_modifiers.interface.equipment.graphics.grenade = Modifiers_ReadString(config_root, "interface.equipment.graphics.grenade", game_modifiers.interface.equipment.graphics.grenade, initialize, "gfx/hud/default/equipment/frag");
     game_modifiers.interface.equipment.graphics.bouncing_betty = Modifiers_ReadString(config_root, "interface.equipment.graphics.bouncing_betty", game_modifiers.interface.equipment.graphics.bouncing_betty, initialize, "gfx/hud/default/equipment/betty");
+    game_modifiers.interface.equipment.graphics.monkey_bomb = Modifiers_ReadString(config_root, "interface.equipment.graphics.monkey_bomb", game_modifiers.interface.equipment.graphics.monkey_bomb, initialize, "gfx/hud/default/equipment/monkey");
+    game_modifiers.interface.equipment.graphics.sticky_bomb = Modifiers_ReadString(config_root, "interface.equipment.graphics.sticky_bomb", game_modifiers.interface.equipment.graphics.sticky_bomb, initialize, "gfx/hud/default/equipment/sticky");
+    game_modifiers.interface.equipment.graphics.underbarrel = Modifiers_ReadString(config_root, "interface.equipment.graphics.underbarrel", game_modifiers.interface.equipment.graphics.underbarrel, initialize, "gfx/hud/default/equipment/underbarrel");
     game_modifiers.interface.score.position_style = Modifiers_ReadString(config_root, "interface.score.position_style", game_modifiers.interface.score.position_style, initialize, "left");
     game_modifiers.interface.score.graphics.score_background_full = Modifiers_ReadString(config_root, "interface.score.graphics.score_background_full", game_modifiers.interface.score.graphics.score_background_full, initialize, "gfx/hud/moneyback");
     game_modifiers.interface.score.graphics.score_background_condensed = Modifiers_ReadString(config_root, "interface.score.graphics.score_background_condensed", game_modifiers.interface.score.graphics.score_background_condensed, initialize, "gfx/hud/moneyback_condensed");
@@ -681,14 +767,10 @@ void(string path, float required, float report_missing) Modifiers_LoadFile =
     float valid = root != 0;
     if (valid) valid = Modifiers_Validate(root);
     if (!valid) {
-        print("Configuration error in ");
-        print(path);
-        print(": ");
-        if (json_file_missing) print("file not found");
-        else print(json_error_msg);
-        print("\n");
+        string message = sprintf("Configuration error in %s: %s\n", path, json_file_missing ? "file not found" : json_error_msg);
         if (root) json_free(root);
-        if (required) error("Could not load default gameplay configuration.\n");
+        if (required) error(message);
+        print(message);
         return;
     }
     if (!required && Json_GetPath(root, "gameplay.powerups.powerup_weapon_upgrade.enabled"))
@@ -816,6 +898,15 @@ void() Modifiers_PrecacheSounds =
     Modifiers_PrecacheSound(game_modifiers.gameplay.rounds.sounds.end_hound_round);
     for (float i = 0; i < 4; i++) Modifiers_PrecacheSound(game_modifiers.gameplay.rounds.sounds.hound_round_taunts[i]);
     Modifiers_PrecacheSound(game_modifiers.gameplay.rounds.sounds.game_over);
+
+    if (game_modifiers.gameplay.powerups.powerup_free_perk.enabled) {
+        for (float i = 0; i < 9; i++) {
+            if (game_modifiers.gameplay.powerups.powerup_free_perk.allowed_perksacola[i] == "electriccherry") {
+                precache_sound("sounds/machines/cherry.wav");
+                break;
+            }
+        }
+    }
 };
 
 // Vril keeps these for clients joining after worldspawn, too.
@@ -857,5 +948,12 @@ void() Modifiers_RegisterHUD =
 	nzp_hudconfig(33, game_modifiers.interface.rounds.position_style);
 	nzp_hudconfig(34, ftos(game_modifiers.interface.rounds.skip_intro));
     nzp_hudconfig(35, game_modifiers.interface.equipment.graphics.dpad);
+	nzp_hudconfig(36, game_modifiers.interface.powerups.graphics.fire_sale);
+	nzp_hudconfig(37, game_modifiers.interface.powerups.graphics.bonfire_sale);
+	nzp_hudconfig(41, game_modifiers.interface.powerups.graphics.death_machine);
+	nzp_hudconfig(38, game_modifiers.interface.equipment.graphics.monkey_bomb);
+	nzp_hudconfig(39, game_modifiers.interface.equipment.graphics.sticky_bomb);
+	nzp_hudconfig(42, game_modifiers.interface.equipment.graphics.underbarrel);
+	nzp_hudconfig(40, game_modifiers.interface.perksacola.graphics.electric_cherry);
 	nzp_setroundcolor(game_modifiers.interface.rounds.color);
 };

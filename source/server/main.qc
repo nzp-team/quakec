@@ -52,60 +52,23 @@ float ai_delay_time;
 float ai_movement_updates;
 float time_before_gamestart;
 
-//
-// Way_SetBrushEntNonSolid(ent_name)
-// FIXME: Move this elsewhere..
-// Wrapper for finding brush ents of classname
-// and making them non-solid. For use only
-// with Waypoint Mode.
-//
-void(string ent_name) Way_SetBrushEntNonSolid =
-{
-	entity ent = find(world, classname, ent_name);
-	while(ent != world) {
-		ent.solid = SOLID_NOT;
-		ent.touch = SUB_Null;
-		ent = find(ent, classname, ent_name);
-	}
-}
+void() Waypoint_UpdateMode;
+void() Waypoint_InitMode;
+void() EndGame_UpdateCameras;
 
 //called for each frame that QC runs
-float zombie_cleaned_w;
 void() StartFrame =
 {
+	EndGame_UpdateCameras();
 	Player_MapControlsStartFrame();
 	ai_movement_updates = 0;
 	framecount = framecount + 1;
+	Waypoint_UpdateMode();
 
-	if (pathfind_test_running)
+	if (pathfind_test_running || waypoint_mode)
 		return;
 
-	if (waypoint_mode) {
-		if (!zombie_cleaned_w) {
-			entity zent;
-			zent = find (world, classname, "ai_zombie");
-			while (zent)
-			{
-				remove (zent);
-				zent = find (zent, classname, "ai_zombie");
-			}
-			zombie_cleaned_w = true;
-
-			zent = find (world, classname, "waypoint");
-			while (zent)
-			{
-				if (zent.targetname != "")
-					setmodel(zent, "models/way/normal_way_door.spr");
-				else
-					setmodel(zent, "models/way/normal_way.spr");
-				zent = find (zent, classname, "waypoint");
-			}
-			Way_SetBrushEntNonSolid("door_nzp_cost");
-			Way_SetBrushEntNonSolid("door_nzp");
-			Way_SetBrushEntNonSolid("door");
-		}
-		return;
-	}
+	Lure_UpdateTargets();
 
 	// Start completely blacked out
 	//if (time < 5)
@@ -115,7 +78,7 @@ void() StartFrame =
 	if (roundinit) {
 		Round_Core();
 
-		if (ai_delay_time < time) {
+		if (!in_endgame_sequence && ai_delay_time < time) {
 			Do_Zombie_AI ();
 
 			// This determines the delay between each AI's update sequence.
@@ -189,6 +152,7 @@ string(string s) precache_model         = #20;
 void() precaches =
 {
 	precache_model ("models/player.mdl");
+	precache_model ("models/v_die.mdl");
 
 	//
 	// Models
@@ -200,16 +164,14 @@ void() precaches =
 	precache_model ("models/sprites/null.spr");
 	precache_model ("models/sprites/lightning.spr");
 
-	if (cvar("waypoint_mode")) {
-		precache_model ("models/way/current_way.spr");
-		precache_model ("models/way/current_way_door.spr");
-		precache_model ("models/way/last_way.spr");
-		precache_model ("models/way/last_way_door.spr");
-		precache_model ("models/way/normal_way.spr");
-		precache_model ("models/way/normal_way_door.spr");
-		precache_model ("models/way/way_jump.spr");
-		precache_model ("models/way/way_land.spr");
-	}
+	precache_model ("models/way/current_way.spr");
+	precache_model ("models/way/current_way_door.spr");
+	precache_model ("models/way/last_way.spr");
+	precache_model ("models/way/last_way_door.spr");
+	precache_model ("models/way/normal_way.spr");
+	precache_model ("models/way/normal_way_door.spr");
+	precache_model ("models/way/way_jump.spr");
+	precache_model ("models/way/way_land.spr");
 
 	// zombie
 	precache_model ("models/ai/zfull.mdl");
@@ -217,11 +179,6 @@ void() precaches =
 	precache_model ("models/ai/zar(.mdl");
 	precache_model ("models/ai/zb%.mdl");
 	precache_model ("models/ai/zh^.mdl");
-
-	// For debugging zombie AI
-	if (cvar("developer")) {
-		precache_model ("models/way/normal_way.spr");
-	}
 
 	// zombie crawler
 	precache_model ("models/ai/zcfull.mdl");
@@ -237,6 +194,7 @@ void() precaches =
 	precache_model ("models/weapons/grenade/v_grenade.mdl");
 	precache_model ("models/weapons/grenade/g_grenade.mdl");
 	precache_extra (W_BIATCH);
+	Equipment_SendNames();
 
 #ifdef FTE
 
@@ -317,6 +275,8 @@ float useprint_revive;
 //called when map loaded
 void() worldspawn =
 {
+	Waypoint_InitMode();
+
 	// Load Game modifier values
 	Modifiers_LoadGameVariables();
 
@@ -345,8 +305,6 @@ void() worldspawn =
 	clientstat(STAT_WEAPONDURATION, EV_FLOAT, weapon_animduration);
 	clientstat(STAT_WEAPON2DURATION, EV_FLOAT, weapon2_animduration);
 	clientstat(STAT_WEAPONZOOM, EV_FLOAT, zoom);
-	clientstat(STAT_INSTA, EV_FLOAT, insta_icon);
-	clientstat(STAT_X2, EV_FLOAT, x2_icon);
 	clientstat(STAT_SPECTATING, EV_FLOAT, is_spectator);
 	clientstat(STAT_PLAYERNUM, EV_FLOAT, playernum);
 	clientstat(STAT_PLAYERSTANCE, EV_FLOAT, stance);
@@ -391,7 +349,6 @@ void() worldspawn =
 	Zoning_LoadData();
 	Zoning_SpawnEnts();
 
-	game_modifier_powerup_toast_for_all = false;
 	game_modifier_can_packapunch = true;
 	game_modifier_grenades_explode_on_contact = false;
 
@@ -439,6 +396,7 @@ void() worldspawn =
 
 	Gamemode_Init();
 	Modifiers_LoadOverrides();
+	Inventory_Load();
 	Modifiers_RegisterHUD();
 
 	precaches();

@@ -188,3 +188,44 @@ void() Test_func_button_WeaponPermissionTypes =
     remove(shooter);
     remove(button);
 };
+
+//
+// Test_func_button_FlamethrowerContact()
+// Uses the touched button and credits the player who fired.
+//
+void() Test_func_button_FlamethrowerContact =
+{
+    entity old_self = self;
+    entity old_other = other;
+    entity old_trace_ent = trace_ent;
+    entity button = spawn();
+    self = button;
+    button.health = 100;
+    button.weapon = FUNC_ALLOW_FIRE;
+    button.spawnflags = SPAWNFLAG_FUNCBUTTON_FIREDAMAGE;
+    func_button();
+
+    entity shooter = spawn();
+    shooter.weapons[0].weapon_id = W_M2;
+    entity flame = spawn();
+    flame.owner = shooter;
+    self = flame;
+    other = button;
+    trace_ent = world;
+
+    Flame_Touch();
+    Test_Assert(button.health == 50 && button.state == STATE_BOTTOM, "Flame did not damage the touched button!");
+    Flame_Touch();
+    Test_Assert(button.state == STATE_UP && button.health == 100, "Flame did not activate the fire button!");
+    Test_Assert(button.enemy == shooter, "Fire button did not credit the shooter!");
+    Test_Assert(self == flame, "Brush damage did not restore the flame as self!");
+    Flame_Touch();
+    Test_Assert(button.health == 100, "Flame damaged the button before it reset!");
+
+    self = old_self;
+    other = old_other;
+    trace_ent = old_trace_ent;
+    remove(flame);
+    remove(shooter);
+    remove(button);
+};

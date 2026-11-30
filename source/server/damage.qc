@@ -108,55 +108,6 @@ float(float damage_style) ScoreSystem_BO4KillBonus =
 void() Barrel_Hit;
 void() teddy_react;
 
-void() Do_Restart =
-{
-	localcmd("restart\n");
-};
-
-// Fade to black function, creates another think for restart
-void() EndGame_FadePrompt =
-{
-	entity players = find(world, classname, "player");
-	while(players != world) {
-		nzp_screenflash(players, SCREENFLASH_COLOR_BLACK, 5, SCREENFLASH_FADE_IN);
-		players = find(players, classname, "player");
-	}
-
-#ifdef FTE
-
-	self.think = MapRotation_Decide;
-
-#else
-
-	self.think = Do_Restart;
-
-#endif // FTE
-
-	self.nextthink = time + 5;
-}
-
-//Actual endgame function, all zombies die, music plays
-void() EndGame =
-{
-	entity old_self;
-	entity who = find(world,classname,"ai_zombie");
-	while(who != world)
-	{
-		if(who.health)
-		{
-			old_self = self;
-			self = who;
-			self.th_die();
-			self = old_self;
-		}
-		
-		who = find(who,classname,"ai_zombie");
-	}
-	
-	self.think = EndGame_FadePrompt;
-	self.nextthink = time + 28;
-}
-
 // when dead and other players exist and are alive, throw user into spectate mode
 void() startspectate =
 {
@@ -170,6 +121,7 @@ void() startspectate =
 		return;
 	}
 	
+	Inventory_ReleaseParts(self);
 	self.downedloop = 0;
 	self.beingrevived = false;
 	self.health = 100;
@@ -196,48 +148,6 @@ float() PollPlayersAlive =
 	}
 
 	return 0;
-}
-
-// Endgamesetup -- think function for setting up the death of everyone
-void() EndGameSetup =
-{
-	entity gameover_watcher = spawn();
-	gameover_watcher.think = EndGame;
-	gameover_watcher.nextthink = time + 4;
-	gameover_watcher.classname = "gameover_watcher";
-
-	entity players = find(world, classname, "player");
-	while(players != world) {
-		players.health = 0;
-		players.weapon = 0;
-		players.currentammo = 0;
-		players.currentmag = 0;
-		players.weaponmodel = "";
-		players.weapon2model = "";
-		players.animend = SUB_Null;
-		players.perks = 0;
-		players.movetype = MOVETYPE_TOSS;
-		players.velocity = '0 0 0';
-
-		Player_RemoveScore(players, players.points);
-		Player_AddScore(players, players.score, false);
-
-		players = find(players, classname, "player");
-	}
-
-	if (in_endgame_sequence == false) {
-		Rounds_PlayTransition(game_modifiers.gameplay.rounds.sounds.game_over);
-		NotifyGameEnd();
-	}
-
-	in_endgame_sequence = true;
-	Player_RemoveScore(self, self.points);
-	Player_AddScore(self, self.score, false);
-	for (float i = 0; i < MAX_PLAYER_WEAPONS; ++i)
-	{
-		Weapon_RemoveWeapon(0);
-	}
-  return;
 }
 
 void () GetUp =
@@ -280,6 +190,8 @@ void () GetUp =
 	self.teslacount = 0;
 
 	Weapon_AssignWeapon(0, self.weaponbk, self.currentmagbk, self.currentammobk, self.tierbk, true);
+	if (self.weapon == W_SKULL)
+		Weapon_RestoreSecondaryAmmo(self.currentmagbk2);
 	Gamemode_GetUp();
 };
 
@@ -374,6 +286,9 @@ void(entity victim, entity attacker, float damage, float d_style) DamageHandler 
 
 	entity old_self;
 	if (victim.classname == "ai_zombie" || victim.classname == "ai_dog") {
+		if (in_endgame_sequence)
+			return;
+
 		if (victim.max_health <= 0)
 			victim.max_health = victim.health;
 
@@ -407,7 +322,7 @@ void(entity victim, entity attacker, float damage, float d_style) DamageHandler 
 			DieHandler(attacker, d_style);
 			self = old_self;
 		}
-	} else if (victim.classname == "player" && !victim.downed) {
+	} else if (victim.classname == "player" && !victim.downed && !in_endgame_sequence) {
 
 		if (victim.flags & FL_GODMODE) {
 			return;
@@ -570,11 +485,13 @@ float(float damage_type, entity hit_ent, entity attacker) Damage_ElligibleWeapon
 
 void(entity func, entity attacker, float damage) Damage_HurtBrushEntity =
 {
-	entity oldself;
-	oldself = self;
-	self = trace_ent;
+	if (func == world || !func.takedamage || !func.th_die)
+		return;
+
+	entity oldself = self;
+	self = func;
 	self.health -= damage;
-	self.enemy = oldself;
+	self.enemy = attacker;
 
 	if (self.health <= 0)
 		self.th_die();

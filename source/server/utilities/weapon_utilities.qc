@@ -140,7 +140,7 @@ float(float weapon) Weapon_IsSemiAutomatic =
 
 	// Valid firetypes
 	if (WepDef_GetWeaponBurstCount(weapon) > 1 || firetype == FIRETYPE_SEMIAUTO || firetype == FIRETYPE_GRENADE ||
-	firetype == FIRETYPE_TESLA)
+	firetype == FIRETYPE_TESLA || firetype == FIRETYPE_CROSSBOW)
 		return true;
 
 	return false;
@@ -207,7 +207,7 @@ void (float animation_type, void(optional float t) end_function, float playback_
 	self.weapon2model = GetWeapon2Model(self.weapon, self.has_bowie_knife);
 
     W_AimOut();
-    Set_W_Frame(start_frame, end_frame, playback_duration, 0, 0, end_function, GetWeaponModel(self.weapon, 0), false, S_BOTH, false);
+    Set_W_Frame(start_frame, end_frame, playback_duration, 0, animation_type == ANIM_FIRST_TAKE ? TAKEOUT : 0, end_function, GetWeaponModel(self.weapon, 0), false, S_BOTH, false);
 };
 
 //
@@ -241,6 +241,8 @@ void Weapon_SwapWeapons(float play_animation)
 			weapon_swap_storage[i].weapon_magazine = self.weapons[i].weapon_magazine;
 			weapon_swap_storage[i].weapon_magazine_left = self.weapons[i].weapon_magazine_left;
 			weapon_swap_storage[i].weapon_reserve = self.weapons[i].weapon_reserve;
+			weapon_swap_storage[i].launcher_loaded = self.weapons[i].launcher_loaded;
+			weapon_swap_storage[i].launcher_reserve = self.weapons[i].launcher_reserve;
 			weapon_swap_storage[i].weapon_skin = self.weapons[i].weapon_skin;
 			weapon_swap_storage[i].weapon_tier = self.weapons[i].weapon_tier;
 			weapon_swap_storage[i].weapon_need_load = self.weapons[i].weapon_need_load;
@@ -255,6 +257,8 @@ void Weapon_SwapWeapons(float play_animation)
 				self.weapons[j + 1].weapon_magazine = weapon_swap_storage[j].weapon_magazine;
 				self.weapons[j + 1].weapon_magazine_left = weapon_swap_storage[j].weapon_magazine_left;
 				self.weapons[j + 1].weapon_reserve = weapon_swap_storage[j].weapon_reserve;
+				self.weapons[j + 1].launcher_loaded = weapon_swap_storage[j].launcher_loaded;
+				self.weapons[j + 1].launcher_reserve = weapon_swap_storage[j].launcher_reserve;
 				self.weapons[j + 1].weapon_skin = weapon_swap_storage[j].weapon_skin;
 				self.weapons[j + 1].weapon_tier = weapon_swap_storage[j].weapon_tier;
 				self.weapons[j + 1].weapon_need_load = weapon_swap_storage[j].weapon_need_load;
@@ -264,6 +268,8 @@ void Weapon_SwapWeapons(float play_animation)
 				self.weapons[0].weapon_magazine = weapon_swap_storage[j].weapon_magazine;
 				self.weapons[0].weapon_magazine_left = weapon_swap_storage[j].weapon_magazine_left;
 				self.weapons[0].weapon_reserve = weapon_swap_storage[j].weapon_reserve;
+				self.weapons[0].launcher_loaded = weapon_swap_storage[j].launcher_loaded;
+				self.weapons[0].launcher_reserve = weapon_swap_storage[j].launcher_reserve;
 				self.weapons[0].weapon_skin = weapon_swap_storage[j].weapon_skin;
 				self.weapons[0].weapon_tier = weapon_swap_storage[j].weapon_tier;
 				self.weapons[0].weapon_need_load = weapon_swap_storage[j].weapon_need_load;
@@ -346,6 +352,30 @@ float Weapon_HasNoMulekickWeapon()
 }
 
 //
+// Weapon_SaveSecondaryAmmo(player)
+// Packs the held weapon's secondary ammunition for storage.
+//
+float(entity player) Weapon_SaveSecondaryAmmo =
+{
+	if (player.weapon == W_SKULL)
+		return player.weapons[0].launcher_reserve * 2 + player.weapons[0].launcher_loaded;
+	return IsDualWeapon(player.weapon) ? player.weapons[0].weapon_magazine_left : 0;
+};
+
+//
+// Weapon_RestoreSecondaryAmmo(ammo)
+// Restores the secondary ammunition after assigning the stored weapon.
+//
+void(float ammo) Weapon_RestoreSecondaryAmmo =
+{
+	if (self.weapon == W_SKULL) {
+		self.weapons[0].launcher_loaded = ammo & 1;
+		self.weapons[0].launcher_reserve = clamp(floor(ammo / 2), 0, UNDERBARREL_MAX_RESERVE);
+	} else
+		self.weapons[0].weapon_magazine_left = ammo;
+};
+
+//
 // Weapon_AssignWeapon(weapon_slot, weapon_id, weapon_mag, weapon_reserve, weapon_tier)
 // Fills in weapon data for provided slot.
 //
@@ -357,7 +387,12 @@ void Weapon_AssignWeapon(float weapon_slot, float weapon_id, float weapon_mag, f
 	if (weapon_tier == 0 && game_modifiers.gameplay.packapunch.packapunch_supports_upgrade_tiers == false)
 		weapon_tier = -1;
 
+	if (!restoring && weapon_id == W_SKULL && self.weapons[weapon_slot].weapon_id != W_SKULL && game_modifiers.gameplay.player.can_use_equipment)
+		self.equipment_state ^= EQUIPMENT_UNDERBARREL_HINT;
+
 	// Fill the stats as necessary
+	self.weapons[weapon_slot].launcher_loaded = weapon_id == W_SKULL;
+	self.weapons[weapon_slot].launcher_reserve = weapon_id == W_SKULL ? UNDERBARREL_MAX_RESERVE : 0;
 	self.weapons[weapon_slot].weapon_id = weapon_id;
 	self.weapons[weapon_slot].weapon_need_load = false;
 			
@@ -388,6 +423,7 @@ void Weapon_AssignWeapon(float weapon_slot, float weapon_id, float weapon_mag, f
 	self.weapons[weapon_slot].weapon_tier = weapon_tier;
 
 	// Now tell the player to hold it.
+	if (self.weapon == W_DEATH) return;
 	Weapon_SetActiveInSlot(weapon_slot, true);
 };
 
@@ -398,6 +434,14 @@ void Weapon_AssignWeapon(float weapon_slot, float weapon_id, float weapon_mag, f
 //
 void Weapon_GiveWeapon(float weapon_id, float weapon_mag, float weapon_reserve, float weapon_tier)
 {
+	float equipment_slot = Equipment_WeaponSlot(weapon_id);
+	if (equipment_slot >= 0) {
+		if (weapon_id == W_STICKY)
+			self.equipment[equipment_slot].item_id = EQUIPMENT_STICKY;
+		self.equipment[equipment_slot].count = Equipment_MaxAmmo(equipment_slot);
+		return;
+	}
+
 	W_HideCrosshair(self);
 
 	float should_leave = false;
@@ -445,6 +489,8 @@ void Weapon_FixUpList()
 			weapon_fixup_storage[i].weapon_magazine = self.weapons[i].weapon_magazine;
 			weapon_fixup_storage[i].weapon_magazine_left = self.weapons[i].weapon_magazine_left;
 			weapon_fixup_storage[i].weapon_reserve = self.weapons[i].weapon_reserve;
+			weapon_fixup_storage[i].launcher_loaded = self.weapons[i].launcher_loaded;
+			weapon_fixup_storage[i].launcher_reserve = self.weapons[i].launcher_reserve;
 			weapon_fixup_storage[i].weapon_skin = self.weapons[i].weapon_skin;
 			weapon_fixup_storage[i].weapon_tier = self.weapons[i].weapon_tier;
 			weapon_fixup_storage[i].weapon_need_load = self.weapons[i].weapon_need_load;
@@ -457,6 +503,7 @@ void Weapon_FixUpList()
 		self.weapons[i].weapon_id = 0;
 		self.weapons[i].weapon_magazine = 0;
 		self.weapons[i].weapon_magazine_left = 0;
+		self.weapons[i].launcher_loaded = self.weapons[i].launcher_reserve = 0;
 		self.weapons[i].weapon_reserve = 0;
 		self.weapons[i].weapon_skin = 0;
 		self.weapons[i].weapon_tier = -1;
@@ -471,6 +518,8 @@ void Weapon_FixUpList()
 			self.weapons[weapon_index].weapon_magazine = weapon_fixup_storage[i].weapon_magazine;
 			self.weapons[weapon_index].weapon_magazine_left = weapon_fixup_storage[i].weapon_magazine_left;
 			self.weapons[weapon_index].weapon_reserve = weapon_fixup_storage[i].weapon_reserve;
+			self.weapons[weapon_index].launcher_loaded = weapon_fixup_storage[i].launcher_loaded;
+			self.weapons[weapon_index].launcher_reserve = weapon_fixup_storage[i].launcher_reserve;
 			self.weapons[weapon_index].weapon_skin = weapon_fixup_storage[i].weapon_skin;
 			self.weapons[weapon_index].weapon_tier = weapon_fixup_storage[i].weapon_tier;
 			self.weapons[weapon_index].weapon_need_load = weapon_fixup_storage[i].weapon_need_load;

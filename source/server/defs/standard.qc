@@ -113,6 +113,7 @@ void            end_sys_globals;						// flag for structure dumping
 .float 			button7;								//
 .float 			button8;								//
 .float 			button9;								//
+.float          button_tactical;
 .float          impulse;								// weapon changes
 .float          fixangle;
 .vector         v_angle;								// view / targeting angle for players
@@ -145,8 +146,7 @@ void            end_sys_globals;						// flag for structure dumping
 .string         message;								// trigger messages
 .float          sounds;									// either a cd track number or sound number
 .string         noise, noise1, noise2, noise3;			// contains names of wavs to play
-.float			x2_icon;								// double points icon
-.float			insta_icon;
+.float			powerup_icons;
 .vector			ADS_Offset;
 .vector         Flash_Offset;
 .float 			Flash_Size;
@@ -219,6 +219,7 @@ void    (float to, float f)                                                     
 void    (float to, float f)                                                                     WriteAngle          = #57;
 void    (float to, string s)                                                                    WriteString         = #58;
 void    (float to, entity s)                                                                    WriteEntity         = #59;
+void    (float to, float f)                                                                     WriteFloat          = #107;
 float   (float value)                                                                           sqrt                = #62;
 string  (entity s)                                                                            	etos                = #65;
 void    (float step)                                                                            movetogoal          = #67;
@@ -243,16 +244,18 @@ void    (entity client, float achievement_id)                                   
 float   (string s)                                                                              stof                = #81;  // 2001-09-20 QuakeC string manipulation by FrikaC
 //void	(vector where, float set)																multicast			= #82;
 vector  (entity what)                                                                           Get_Waypoint_Near   = #83;
-float   (entity zombie, entity target, optional float keep_route)                             Do_Pathfind_psp     = #84;
+float   (entity zombie, entity target, optional float keep_route, optional float check_only, optional vector target_origin)
+                                                                                                Do_Pathfind_psp     = #84;
 void    (string s)                                                                              Open_Waypoint       = #85;
-vector  (entity zombie,vector start,vector min, vector max)                                     Get_Next_Waypoint   = #86;
+vector  (entity zombie,vector start,vector min, vector max, optional vector target_origin)      Get_Next_Waypoint   = #86;
 void    (entity client, float type, float cost)                                                 useprint            = #87;
-vector  (entity zombie,vector start,vector min, vector max)                                     Get_First_Waypoint  = #88;
+vector  (entity zombie,vector start,vector min, vector max, optional vector target_origin)      Get_First_Waypoint  = #88;
 void    (string s)                                                                            	Close_Waypoint      = #89;
 void    (vector start, vector min, vector max, vector end, float nomonsters, entity forent)   	tracebox            = #90;
 entity  (entity start, .float field, float match)                                               findfloat           = #98;
 float   (vector start, vector min, vector max, vector end, float nomonsters, entity forent)     tracemove           = #99;
 string  (string name)                                                                           cvar_string         = #103;
+float   (entity ent)                                                                            etof                = #108;
 // 2001-09-20 QuakeC file access by FrikaC  start
 float   (string filename, float mode)                                                           fopen               = #110;
 void    (float fhandle)                                                                         fclose              = #111;
@@ -295,7 +298,7 @@ float   (float operation, optional float from, optional float to, optional
         optional entity actor, optional string reason)                                          nzp_pathfind_test   = #516;
 vector  (float index, optional entity actor)                                                    nzp_pathfind_origin = #517;
 void    (entity zombie)                                                                         nzp_pathfind_clear  = #518;
-float   (entity zombie)                                                                         nzp_can_walk_to_enemy = #520;
+float   (entity zombie, optional vector target_origin)                                          nzp_can_walk_to_enemy = #520;
 vector  (entity zombie, vector anchor, float distance)                                          nzp_pathfind_follow = #521;
 vector  (entity zombie, vector position)                                                        nzp_ai_land         = #522;
 vector  (entity target)                                                                         nzp_pathfind_target_origin = #523;
@@ -364,6 +367,7 @@ string  (string fmt, ...)                                                       
 #define     SOLID_SLIDEBOX              3               // touch on edge, but not an onground
 #define     SOLID_BSP                   4               // bsp clip, touch on edge, block
 #define     SOLID_CORPSE                5               // bsp clip, touch on edge, block
+#define     SOLID_TRACE                 6               // point traces only
 
 // range values
 #define     RANGE_MELEE                 0
@@ -392,6 +396,10 @@ string  (string fmt, ...)                                                       
 #define     CONTENT_SKY                 -6
 
 #define     VEC_ORIGIN                  '0 0 0'
+
+// Vril client stats (nzportable_def.h)
+#define     STAT_VIEWMODEL2_SPIN        30
+#define     STAT_GAMEOVER               31
 
 // protocol bytes
 #define     SVC_BAD                     0
@@ -427,11 +435,30 @@ string  (string fmt, ...)                                                       
 #define     SVC_SELLSCREEN              33
 #define     SVC_CUTSCENE               	34              // 1998-08-08 Complete SVC list by Zhenga
 #define     SVC_WEAPONFIRE              35
-#define		SVC_HITMARK					36
+#define	    SVC_HITMARK			36
 #define     SVC_USEPRINT                38
-#define 	SVC_LIMBUPDATE  			51 				// naievil -- keep me
-#define 	SVC_BSPDECAL    			50				// naievil -- keep me
-#define 	SVC_ACHIEVEMENT 			52
+#define     SVC_LIMBUPDATE  		51 				// naievil -- keep me
+#define     SVC_BSPDECAL    		50				// naievil -- keep me
+#define     SVC_ACHIEVEMENT 		52
+#define     SVC_EQUIPMENTNAME           60
+#define     SVC_BANKBALANCE             61
+#define     SVC_LOCKERWEAPON            62
+#define     SVC_INVENTORY               63
+#define     SVC_PROGRESSLABEL           64
+#define     SVC_GAMEOVERCAMERA          65
+
+// SVC_INVENTORY payload
+#define INVENTORY_MSG_LAYOUT         0
+#define INVENTORY_MSG_STATE          1
+#define INVENTORY_MSG_POPUP          2
+
+#define INVENTORY_FLAG_OVERLAY       1
+#define INVENTORY_FLAG_PINNED        2
+
+#define INVENTORY_STATE_MISSING      0
+#define INVENTORY_STATE_AVAILABLE    1
+#define INVENTORY_STATE_INSTALLED    2
+#define INVENTORY_STATE_HIDDEN       3
 
 #define     TE_SPIKE                    0
 #define     TE_SUPERSPIKE               1
@@ -447,6 +474,7 @@ string  (string fmt, ...)                                                       
 #define     TE_TELEPORT                 11
 #define     TE_RAYSPLASHGREEN           14
 #define     TE_RAYSPLASHRED             15
+#define     TE_ELECTRIC_CHERRY          16
 
 // sound channels
 // channel 0 never willingly overrides
@@ -457,6 +485,7 @@ string  (string fmt, ...)                                                       
 #define     CHAN_VOICE                  2
 #define     CHAN_ITEM                   3
 #define     CHAN_BODY                   4
+#define     CHAN_WEAPON_MOTOR           6
 #define 	CHAN_NO_PHS_ADD				8				// ie: CHAN_BODY+CHAN_NO_PHS_ADD
 
 #define     ATTN_NONE                   0
@@ -523,6 +552,7 @@ string  (string fmt, ...)                                                       
 
 #define     SOUNDFLAG_FOLLOW            64
 #define     SOUNDFLAG_NODISTANCE        128
+#define     SOUNDFLAG_KEEP_INAUDIBLE   256
 
 #define         COLLISION_ATTACH_FRAME_IF_DEAD          1
 #define         COLLISION_ATTACH_PASSIVE                2

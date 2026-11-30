@@ -31,6 +31,7 @@ void() W_SprintStop;
 void(entity person) W_HideCrosshair;
 
 void() Grenade_UpdatePickupTrigger;
+float() Equipment_CanUse;
 
 #define GRENADE_PICKUP_RADIUS 64
 #define GRENADE_PICKUP_UPDATE 0.05
@@ -52,7 +53,7 @@ void() GrenadeExplode =
 	if (self.classname == "projectile_grenade" && (other.flags & FL_MONSTER))
 		self.enemy = other;
 
-	if (self.classname == "grenade")
+	if (self.classname == "grenade" || self.classname == "sticky_grenade")
 		DamgageExplode (self, self.owner, 300, 75, 256);
 	else
 		DamgageExplode (self, self.owner, 1200, 75, 200);
@@ -88,11 +89,53 @@ void() Velocity_reduce =
 	NadeStraighten();
 };
 
+void() Sticky_Think =
+{
+	if (self.aiment != world && self.aiment.solid != SOLID_NOT)
+		setorigin(self, self.aiment.origin + self.v_angle);
+	else
+		self.aiment = world;
+
+	if (time >= self.grenade_delay) {
+		GrenadeExplode();
+		return;
+	}
+
+	self.nextthink = clamp(time + 0.05, time, self.grenade_delay);
+};
+
+void() Sticky_Touch =
+{
+	if (other == self.owner || (other != world && other.solid <= SOLID_TRIGGER))
+		return;
+
+	if (pointcontents(self.origin + normalize(self.velocity) * 4) == CONTENT_SKY) {
+		remove(self);
+		return;
+	}
+
+	if (game_modifier_grenades_explode_on_contact) {
+		GrenadeExplode();
+		return;
+	}
+
+	self.aiment = other;
+	self.v_angle = self.origin - other.origin;
+	self.movetype = MOVETYPE_NONE;
+	self.solid = SOLID_NOT;
+	self.velocity = self.avelocity = '0 0 0';
+	self.touch = SUB_Null;
+};
+
 void() W_ThrowGrenade =
 {
-	string modelname;
-	float startframe;
-	float endframe;
+	if (self.equipment_action.item_id != EQUIPMENT_FRAG && self.equipment_action.item_id != EQUIPMENT_STICKY)
+		return;
+	float sticky = self.equipment_action.item_id == EQUIPMENT_STICKY;
+	if (sticky && (!Equipment_CanUse() || self.equipment[EQUIPMENT_SLOT_FRAG].count < 1)) {
+		Equipment_Finish(0);
+		return;
+	}
 	local	entity nade;
 
 	W_HideCrosshair(self);
@@ -116,12 +159,21 @@ void() W_ThrowGrenade =
 
 	nade.angles = vectoangles(v_forward);
 	nade.angles_z -= 15;
-	// set nade duration
-	nade.nextthink = (nade.grenade_delay < time + GRENADE_PICKUP_UPDATE) ? nade.grenade_delay : time + GRENADE_PICKUP_UPDATE;
-	nade.think = Grenade_UpdatePickupTrigger;
 
-	nade.touch = Velocity_reduce;
-	setmodel (nade, "models/weapons/grenade/g_grenade.mdl");
+	if (sticky) {
+		self.equipment[EQUIPMENT_SLOT_FRAG].count -= 1;
+		nade.classname = "sticky_grenade";
+		nade.grenade_delay = time + 2;
+		nade.touch = Sticky_Touch;
+		nade.think = Sticky_Think;
+		nade.nextthink = time + 0.05;
+		setmodel(nade, GetWeaponModel(W_STICKY, 1));
+	} else {
+		nade.nextthink = clamp(time + GRENADE_PICKUP_UPDATE, time, nade.grenade_delay);
+		nade.think = Grenade_UpdatePickupTrigger;
+		nade.touch = Velocity_reduce;
+		setmodel(nade, "models/weapons/grenade/g_grenade.mdl");
+	}
 	setsize (nade, '0 0 0', '0 0 0');
 	vector eye = self.origin + self.view_ofs;
 	vector release_origin = eye + v_forward * 12;
@@ -130,26 +182,35 @@ void() W_ThrowGrenade =
 		release_origin = eye;
 	setorigin(nade, release_origin);
 
-	self.animend = ReturnWeaponModel;
-	self.callfuncat = 0;
-	self.isBuying = false;
-
-	startframe = GetFrame(self.weapon,TAKE_OUT_START);
-	endframe = GetFrame(self.weapon,TAKE_OUT_END);
-	modelname = GetWeaponModel(self.weapon, 0);
-	Set_W_Frame (startframe, endframe, 0, 0, 0, ReturnWeaponModel, modelname, false, S_BOTH, false);
+	Equipment_Finish(-1);
 
 	SetUpdate(self, UT_HUD, 7, 0, 0);
 }
 
 void() Grenade_CheckHold =
 {
+	if (self.equipment_action.item_id != EQUIPMENT_FRAG && self.equipment_action.item_id != EQUIPMENT_STICKY)
+		return;
+	if (self.equipment_action.item_id == EQUIPMENT_STICKY) {
+		if (self.button3) {
+			self.equipment_action.state = EQUIPMENT_HOLDING;
+			Set_W_Frame(12, 12, 0, 0, GRENADE, Grenade_CheckHold, GetWeaponModel(W_STICKY, 0), true, S_RIGHT, true);
+			return;
+		}
+
+		self.equipment_action.state = EQUIPMENT_RELEASING;
+		Set_W_Frame(13, 15, 0.3, 0, GRENADE, W_ThrowGrenade, GetWeaponModel(W_STICKY, 0), true, S_RIGHT, true);
+		Sound_PlaySound(self, "sounds/weapons/grenade/throw.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+		nzp_rumble(self, 1000, 1200, 75);
+		return;
+	}
 	if (!self.button3 || self.grenade_delay < time)
 	{
 		if (!self.grenade_returning && self.grenade_delay < time)
 			self.grenade_delay = time + 0.05;
-			
-		self.isBuying = true;  
+
+		self.isBuying = true;
+		self.equipment_action.state = EQUIPMENT_RELEASING;
 		Set_W_Frame (3, 6, 0, 5, GRENADE, W_ThrowGrenade, "models/weapons/grenade/v_grenade.mdl", true, S_RIGHT, true);
 		Sound_PlaySound(self, "sounds/weapons/grenade/throw.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
 		self.reload_delay2 = self.fire_delay2 = self.reload_delay = self.fire_delay = time + 0.4;
@@ -162,6 +223,8 @@ void() Grenade_CheckHold =
 			W_ShowCrosshair(self);
 			self.isBuying = true;
 		}
+
+		self.equipment_action.state = EQUIPMENT_HOLDING;
 
 		// Pulse the grenade crosshair every 1 second
 		float difference = rint(self.grenade_delay - time);
@@ -176,15 +239,18 @@ void() Grenade_CheckHold =
 
 float() Grenade_CanStart =
 {
-	return game_modifiers.gameplay.player.can_use_equipment &&
+	return self.weapon != W_DEATH && game_modifiers.gameplay.player.can_use_equipment &&
 		self.throw_delay <= time && !self.zoom && self.health > 0 && !self.is_spectator &&
-		!(self.map_control_flags & PLAYER_CONTROL_FROZEN) && !self.downed && !self.isBuying;
+		!(self.map_control_flags & PLAYER_CONTROL_FROZEN) && !self.downed && !self.isBuying && !self.equipment_action.item_id;
 };
 
 void(float fuse) Grenade_Begin =
 {
 	W_SprintStop();
 	W_HideCrosshair(self);
+	self.equipment_action.item_id = EQUIPMENT_FRAG;
+	self.equipment_action.state = EQUIPMENT_PRIMING;
+	self.equipment_action.input = EQUIPMENT_INPUT_GRENADE;
 	self.grenade_delay = fuse;
 	Set_W_Frame (0, 2, 0.6, 0, GRENADE, Grenade_CheckHold, "models/weapons/grenade/v_grenade.mdl", true, S_RIGHT, true);
 	Sound_PlaySound(self, "sounds/weapons/grenade/prime.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
@@ -194,16 +260,35 @@ void(float fuse) Grenade_Begin =
 
 void() W_Grenade =
 {
-	if (!Grenade_CanStart() || self.primary_grenades < 1)
+	if (!Grenade_CanStart() || self.equipment[EQUIPMENT_SLOT_FRAG].count < 1)
 		return;
 
-	self.primary_grenades -= 1;
-	Grenade_Begin(time + 5);
+	if (self.equipment[EQUIPMENT_SLOT_FRAG].item_id != EQUIPMENT_STICKY) {
+		self.equipment[EQUIPMENT_SLOT_FRAG].count -= 1;
+		Grenade_Begin(time + 5);
+		return;
+	}
+
+	W_SprintStop();
+	W_HideCrosshair(self);
+	self.equipment_action.item_id = EQUIPMENT_STICKY;
+	self.equipment_action.state = EQUIPMENT_PRIMING;
+	self.equipment_action.input = EQUIPMENT_INPUT_GRENADE;
+	self.isBuying = true;
+	Set_W_Frame(0, 12, 1.25, 0, GRENADE, Grenade_CheckHold, GetWeaponModel(W_STICKY, 0), true, S_RIGHT, true);
+};
+
+void() Sticky_Frame =
+{
+	if (self.equipment_action.state == EQUIPMENT_PRIMING && self.weaponframe == 7) {
+		Sound_PlaySound(self, "sounds/weapons/grenade/prime.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+		nzp_rumble(self, 1000, 1200, 75);
+	}
 };
 
 float(entity player, entity grenade) Grenade_CanReachPickup =
 {
-	if (grenade == world || grenade.classname != "grenade" ||
+	if (player.weapon == W_DEATH || grenade == world || grenade.classname != "grenade" ||
 		grenade.grenade_pickup_trigger == world || !(grenade.flags & FL_ONGROUND) ||
 		grenade.grenade_delay <= time || vlen(grenade.origin - player.origin) >= GRENADE_PICKUP_RADIUS)
 		return false;
@@ -257,7 +342,7 @@ entity() Grenade_TossbackTarget =
 {
 	if (!Grenade_CanReachPickup(self, self.tossback_grenade))
 		self.tossback_grenade = world;
-	if (!Grenade_CanStart() || self.betty_state || self.grenade_delay > time ||
+	if (!Grenade_CanStart() || self.grenade_delay > time ||
 		self.reload_delay > time || self.new_anim_stop)
 		return world;
 	return self.tossback_grenade;
@@ -285,6 +370,7 @@ void() Grenade_CheckReturnedFuse =
 	setorigin(blast, player.origin + player.view_ofs);
 
 	player.grenade_returning = false;
+	player.equipment_action.item_id = player.equipment_action.state = 0;
 	player.grenade_delay = 0;
 	if (player.health > 0 && !player.downed && !player.is_spectator) {
 		player.callfuncat = 0;

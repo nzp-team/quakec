@@ -123,13 +123,31 @@ void() Gamemode_GunGame_Init =
     game_modifiers.gameplay.powerups.powerup_max_ammo.enabled = false;
     game_modifiers.gameplay.powerups.powerup_weapon_upgrade.enabled = true;
     game_modifier_can_packapunch = false;
+
+    game_modifiers.gameplay.powerups.powerup_free_perk.disabled_before_round = 0;
+    game_modifiers.gameplay.powerups.powerup_free_perk.chance_to_allow_in_rotation = 1;
+
+    game_modifiers.gameplay.powerups.powerup_nuke.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_nuke.voiceover, "sounds/modes/gungame/kaboom.wav");
+    game_modifiers.gameplay.powerups.powerup_instakill.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_instakill.voiceover, "sounds/modes/gungame/insta_kill.wav");
+    game_modifiers.gameplay.powerups.powerup_double_points.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_double_points.voiceover, "sounds/modes/gungame/double_points.wav");
+    game_modifiers.gameplay.powerups.powerup_carpenter.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_carpenter.voiceover, "sounds/modes/gungame/carpenter.wav");
+    game_modifiers.gameplay.powerups.powerup_free_perk.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_free_perk.voiceover, "sounds/modes/gungame/free_perk.wav");
+    game_modifiers.gameplay.powerups.powerup_weapon_upgrade.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_weapon_upgrade.voiceover, "sounds/modes/gungame/upgrade.wav");
 };
 
 void() Gamemode_GunGame_RemoveMysteryBoxes =
 {
+    entity helper = find(world, classname, "mystery_helper");
+    while (helper != world) {
+        MBOX_FreeEnt(helper);
+        helper = find(helper, classname, "mystery_helper");
+    }
+
     entity box = find(world, classname, "mystery");
     while (box != world) {
         entity next_box = find(box, classname, "mystery");
+        if (box.goaldummy != world)
+            MBOX_FreeEnt(box.goaldummy);
         remove(box);
         box = next_box;
     }
@@ -140,6 +158,8 @@ void() Gamemode_GunGame_RemoveMysteryBoxes =
         remove(spot);
         spot = next_spot;
     }
+
+    mystery_box_count = 0;
 };
 
 void() Gamemode_GunGame_Frame =
@@ -257,16 +277,9 @@ void() Gamemode_GunGame_NukeSparkle =
     self.nextthink = time + 0.15;
 }
 
-void() Gamemode_GunGame_Restart =
-{
-    localcmd("restart\n");
-}
-
 void() Gamemode_GunGame_EndGame =
 {
-    EndGameSetup();
-    self.think = Gamemode_GunGame_Restart;
-    self.nextthink = time + 10;
+    EndGameSetup(world, 10);
 }
 
 void() Gamemode_GunGame_NukeTouch =

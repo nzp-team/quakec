@@ -69,7 +69,7 @@ void(entity person) W_ShowCrosshair =
 	if (person == world)
 		return;
 
-	if (person.betty_state) {
+	if (person.equipment_action.item_id == EQUIPMENT_BETTY) {
 		W_HideCrosshair(person);
 		return;
 	}
@@ -92,12 +92,13 @@ void(entity person) W_ShowCrosshair =
 
 void() ReturnWeaponModel =
 {
+	Betty_Clear();
 	self.weaponmodel = GetWeaponModel(self.weapon, 0);
 
 	if (IsDualWeapon(self.weapon)) {
 		self.weapon2model = GetLeftWeaponModel(self.weapon);
-	} else if (self.weapon == W_KAR_SCOPE || self.weapon == W_HEADCRACKER) {
-		self.weapon2model = "models/weapons/kar/v_karscope.mdl";
+	} else if (WepDef_WeaponSecondaryModelIsAttachment(self.weapon)) {
+		self.weapon2model = GetWeapon2Model(self.weapon, self.has_bowie_knife);
 	}
 
 	if (WepDef_WeaponModelIsUnlit(self.weapon)) {
@@ -206,7 +207,7 @@ void() W_SprintStop =
 	if (self.isBuying || !self.sprinting)
 		return;
 
-	if (!self.betty_state)
+	if (self.equipment_action.item_id != EQUIPMENT_BETTY)
 		Weapon_PlayViewModelAnimation(ANIM_SPRINT_STOP, ReturnWeaponModel, 0);
 
 	// Run Walk for a few frames to simulate an ease in velocity
@@ -256,7 +257,7 @@ void W_SprintStart () {
 		return;
 	}
 
-	if (!self.betty_state)
+	if (self.equipment_action.item_id != EQUIPMENT_BETTY)
 		Weapon_PlayViewModelAnimation(ANIM_SPRINT_START, ContinueRun, 0);
 
 	self.zoom = 3;
@@ -293,7 +294,7 @@ void() W_PutOut =
 
 void() W_TakeOut =
 {
-	self.betty_state = 0;
+	self.equipment_action.item_id = self.equipment_action.state = 0;
 	self.isBuying = false;
 
 	float duration = getWeaponDelay(self.weapon, TAKEOUT);
@@ -340,6 +341,8 @@ void(float side) W_Give_Ammo =
 		loadammo = ammo_needed;
 		self.weapons[0].weapon_reserve -= ammo_needed;
 	}
+
+	self.cherry_reload_weapon = 0;
 
 	// Apply ammo load to the correct side
 	if (side == S_LEFT) {
@@ -389,6 +392,7 @@ void() ContinueReload = //Special reloads
 		}
 		self.reloadinterupted = FALSE;
 	} else if (self.weapons[0].weapon_magazine < getWeaponMag(self.weapon)) {
+		self.cherry_reload_weapon = 0;
 		if (self.weapon == W_KAR_SCOPE || self.weapon == W_HEADCRACKER) {
 			self.weapons[0].weapon_magazine++;
         	self.weapons[0].weapon_reserve = self.weapons[0].weapon_reserve - 1;
@@ -441,7 +445,7 @@ void(float side) W_AdvanceAnim =
 
 void(float side) W_Reload =
 {
-	if (self.zoom == 2 || self.weapon_burst_count > 0 || self.isBuying)
+	if (self.weapon == W_DEATH || self.zoom == 2 || self.weapon_burst_count > 0 || self.isBuying)
 		return;
 
 	SetUpdate(self, UT_HUD, 7, 0, 0);
@@ -566,6 +570,7 @@ void(float side) W_Reload =
 			self.reload_delay2 += 0.5;
 		}
 		
+		Cherry_Reload(side, delay);
 		Set_W_Frame (startframe, endframe, delay, reloadcancelframe, RELOAD, endanimfunc, modelname, false, side, false);
 	}
 	
@@ -831,6 +836,9 @@ void Parse_Damage () = // DO NOT TOUCH
 				}
 			}
 			
+			if (self.weapon == W_DEATH && (body_ent.classname == "ai_zombie" || body_ent.classname == "ai_dog"))
+				total_dmg += body_ent.health * (0.34 + random() * 0.41);
+
 			if (head_hit)
 				DamageHandler(body_ent,self, total_dmg, DMG_TYPE_HEADSHOT);
 			else {
@@ -865,6 +873,8 @@ void(float damage, vector dir, vector org, vector plane, entity hit_ent, float s
 		if (trace_fraction >= 1) {
 			return;
 		}
+		if (self.weapon == W_DEATH)
+			damage -= 200 * clamp((vlen(org - self.origin - self.view_ofs) - 1500) / 1000, 0, 1);
 		if(hit_ent.classname == "item_radio" || hit_ent.classname == "teddy_spawn")
 		{
 			entity oldself;
@@ -977,6 +987,7 @@ void (float shotcount, float sprd, float Damage, float side) FireTrace =
 
 		dir = dir*2048;
 		dir = dir + v_right*r + v_up*ru;
+		if (self.weapon == W_DEATH) dir *= 2;
 		trace_start_org = src;
 		trace_ent = self;
 		do_break = 0;
@@ -1194,6 +1205,9 @@ void(float side) W_Fire =
 		case FIRETYPE_FLAME:
 			W_FireFlame();
 			break;
+		case FIRETYPE_CROSSBOW:
+			Crossbow_Fire();
+			break;
 		case FIRETYPE_BLADE:
 			W_FireBlade();
 			break;
@@ -1248,7 +1262,8 @@ void(float side) W_Fire =
 
 		if (burst_count > 1) {
 			if (!self.weapon_burst_override) {
-				self.weapon_burst_count = burst_count - 1;  // first shot already fired
+				float magazine = side == S_RIGHT ? self.weapons[0].weapon_magazine : self.weapons[0].weapon_magazine_left;
+				self.weapon_burst_count = clamp(magazine, 1, burst_count) - 1;
 			} else if (self.weapon_burst_count > 0) {
 				self.weapon_burst_count -= 1;
 			}
@@ -1256,6 +1271,8 @@ void(float side) W_Fire =
 			if (self.weapon_burst_count > 0) {
 				// More burst shots remain
 				Set_W_Frame(startframe, endframe, delay, 0, FIRE, W_Fire_Burst, modelname, FALSE, side, false);
+				if (!self.weapon_burst_override && side == S_RIGHT)
+					self.anim_weapon_time = time + self.weapon_animduration;
 				do_check_reload = false; // don’t auto-reload mid-burst
 				self.switch_delay = self.knife_delay = self.sprint_delay = self.throw_delay = delay + time;
 			} else {
@@ -1308,7 +1325,8 @@ void(float side) W_Fire =
 	else
 		self.Flash_Offset = GetWeaponFlash_Offset(self.weapon);
 
-	self.effects = self.effects | EF_MUZZLEFLASH;
+	if (firetype != FIRETYPE_CROSSBOW)
+		self.effects = self.effects | EF_MUZZLEFLASH;
 
 #endif // FTE
 
@@ -1449,7 +1467,7 @@ void() Change_Stance = {
 			break;
 		case 1:
 			// Prohibit Proning if Drinking a Perk-A-Cola, just stand.
-			if (self.isBuying) {
+			if (self.isBuying || self.weapon == W_DEATH) {
 				Player_SetStance(self, PLAYER_STANCE_STAND, true);
 			} 
 			// Stance flag isn't set, so go Prone.
@@ -1537,6 +1555,7 @@ void() dolphin_dive =		//naievil
 
 void() Change_StanceProne =
 {
+	if (self.weapon == W_DEATH) return;
 	if (self.downed || !(self.flags & FL_ONGROUND) || self.changestance == true || self.new_ofs_z != self.view_ofs_z)
 		return;
 
@@ -1553,6 +1572,11 @@ void () Impulse_Functions =
 {
 	if (!self.impulse)
 		return;
+	if (self.impulse >= EQUIPMENT_SELECT_IMPULSE && self.impulse < EQUIPMENT_SELECT_IMPULSE + MAX_PLAYER_EQUIPMENT) {
+		Equipment_Select(self.impulse - EQUIPMENT_SELECT_IMPULSE);
+		self.impulse = 0;
+		return;
+	}
 	if ((self.map_control_flags & PLAYER_CONTROL_FROZEN) && (self.impulse == 10 || self.impulse == 23
 		|| self.impulse == 30 || self.impulse == 31 || self.impulse == 32)) {
 		self.impulse = 0;
@@ -1577,6 +1601,7 @@ void () Impulse_Functions =
 			}
 			break;
 		case 23:
+			if (self.weapon == W_DEATH) break;
 
 #ifdef FTE
 
@@ -1597,17 +1622,14 @@ void () Impulse_Functions =
 			W_SprintStop();
 			break;
 		case 25:
-			Equipment_Select(1 - self.pri_grenade_state);
+			Equipment_Select(self.equipment_selected == 0);
 			break;
 		case 26:
 			self.ads_release = !self.ads_release;
 			self.has_ads_toggle = true;
 			break;
 		case 34:
-			Equipment_Select(0);
-			break;
-		case 35:
-			Equipment_Select(1);
+			Underbarrel_Toggle();
 			break;
 		case 33:
 			Betty_Toggle();
@@ -1627,7 +1649,6 @@ void () Impulse_Functions =
 			break;
 		case 100:
 			cvar_set("waypoint_mode", "1");
-			localcmd("restart\n");
 			break;
 		default:
 
@@ -1641,39 +1662,6 @@ void () Impulse_Functions =
 	}
 	
 	self.impulse = 0;
-};
-
-//
-// WeaponCore_PowerUpBlink(blink_delay, powerup_endtime)
-// Determines whether or not the Power-Up HUD icon should be
-// visible.
-// FIXME: This should be moved out of weapon_core, ideally.
-//
-float(__inout float blink_delay, float powerup_endtime) WeaponCore_PowerUpBlink =
-{
-	// If the Power-Up is still active
-	if (powerup_endtime >= time) {
-		float should_be_visible = false;
-
-		// If there's less than five seconds remaining,
-		// blink every 0.2s.
-		if (powerup_endtime < time + 5) {
-			if (blink_delay < time - 0.2)
-				blink_delay = time + 0.2;
-		}
-		// If there's less than 10 seconds remaining,
-		// blink every 0.4s.
-		else if (powerup_endtime < time + 10) {
-			if (blink_delay < time - 0.4)
-				blink_delay = time + 0.4;
-		}
-
-		if (blink_delay < time)
-			return true;
-	}
-
-	// End of the line, return false.
-	return false;
 };
 
 // Handle a completed landing without changing sounds or PhD Flopper behavior.
@@ -1718,10 +1706,6 @@ void() Player_Land =
 
 void() CheckPlayer = 
 {
-	// Update Power-Up blinking
-	self.insta_icon = WeaponCore_PowerUpBlink(insta_blink, instakill_finished);
-	self.x2_icon = WeaponCore_PowerUpBlink(x2_blink, x2_finished);
-
 	CheckRevive(self);
 
 	if (self.sprinting) {
@@ -1746,21 +1730,7 @@ void() CheckPlayer =
 			W_SprintStop();
 	}
 
-	// FIXME - can't do frame independent stance changing.. ofs starts spazzing..
-	if (self.view_ofs_z > self.new_ofs_z) {
-			self.changestance = true;
-			self.view_ofs_z = self.view_ofs_z - 1;
-	} else if (self.view_ofs_z < self.new_ofs_z) {
-			self.changestance = true;
-			self.view_ofs_z = self.view_ofs_z + 1;
-	} else {
-		self.changestance = false;
-	}
-
-	if (self.view_ofs_z > 32) {
-		self.view_ofs_z = 32;
-		self.changestance = false;
-	}
+	Player_UpdateViewHeight();
 
 	// Diving on top of other players :)
 	if (self.dive && !(self.flags & FL_ONGROUND)) {
@@ -1816,7 +1786,7 @@ void() WeaponCore_UpdateRecoilAndSpread =
 //
 void() WeaponCore_UpdateViewModels =
 {
-	if (self.betty_state == BETTY_READY)
+	if (Equipment_HoldFrame())
 		return;
 	// If the weapon has a "Hold Fire" frame (e.g., M2 Flamethrower)
 	// And it's actively firing, we shouldn't force an update.
@@ -1853,6 +1823,7 @@ void() WeaponCore_ResetHoldFireWeapon =
 void() WeaponCore_UpdateSniperScope =
 {
 	if ((self.scopetime < time) && self.scopetime) {
+		Betty_Clear();
 		self.scopetime = 0;
 		self.zoom = 2;
 		self.weapon2model = "";
@@ -1867,11 +1838,18 @@ void() WeaponCore_UpdateSniperScope =
 // can't be used for this task. This is where we store
 // them for pass-off.
 //
-inline void() WeaponCore_UpdateWeaponStats =
+void() WeaponCore_UpdateWeaponStats =
 {
 	self.currentammo = self.weapons[0].weapon_reserve;			// Weapon Reserve Ammo
 	self.currentmag = self.weapons[0].weapon_magazine;			// Weapon Magazine
 	self.currentmag2 = self.weapons[0].weapon_magazine_left;	// Left-side Weapon Magazine
+
+	if (self.equipment_action.item_id == EQUIPMENT_UNDERBARREL) {
+		self.currentmag = self.weapons[0].launcher_loaded;
+		self.currentammo = self.weapons[0].launcher_reserve;
+	}
+	if (self.weapon == W_DEATH)
+		self.currentammo = self.currentmag = -1;
 
 	// FTE-specific - update weapon2modelindex to simplify protocol
 	// and data exchange.
@@ -2022,10 +2000,8 @@ void() WeaponCore_GrenadeButtonPressed =
 	entity grenade = Grenade_TossbackTarget();
 	if (grenade != world)
 		Grenade_Tossback(grenade);
-	else if (self.pri_grenade_state == 0)
-		W_Grenade();
 	else
-		Betty_Toggle();
+		Equipment_UseSelected();
 
 	self.semi_actions |= SEMIACTION_GRENADE;
 };
@@ -2076,6 +2052,7 @@ void() WeaponCore_ClientLogic =
 	// Make sure information about our weapon stats
 	// are being networked to the client.
 	WeaponCore_UpdateWeaponStats();
+	if (Craft_UpdateHold()) return;
 
 	// Cancel equipment before callbacks can restore it after death/downing.
 	Equipment_Update();
@@ -2115,8 +2092,14 @@ void() WeaponCore_ClientLogic =
 		W_AimOut();
 	}
 
+	if (self.death_machine_finished) {
+		DeathMachine_Update();
+		if (!self.button7) self.semi_actions &= ~SEMIACTION_USE;
+		return;
+	}
+
 	// Equipped Betties own combat input, but leave movement and interaction intact.
-	if (Betty_Input())
+	if (Betty_Input() || Underbarrel_Input())
 		return;
 
 	// Fire Button Pressed

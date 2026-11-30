@@ -83,10 +83,30 @@ void() Gamemode_Festive_Init =
     game_modifiers.gameplay.player.start_health = 150;
 
     game_modifiers.gameplay.powerups.powerup_free_perk.enabled = true;
-    game_modifier_powerup_free_perk_is_rare = true;
     game_modifiers.gameplay.powerups.powerup_max_ammo.fills_magazine = true;
     game_modifiers.gameplay.powerups.powerup_bonus_points.enabled = true;
-    game_modifier_powerup_toast_for_all = true;
+    game_modifiers.gameplay.powerups.powerup_fire_sale.enabled = true;
+    game_modifiers.gameplay.powerups.powerup_death_machine.enabled = true;
+
+    game_modifiers.gameplay.powerups.powerup_free_perk.disabled_before_round = 15;
+    game_modifiers.gameplay.powerups.powerup_free_perk.chance_to_allow_in_rotation = 0.75;
+
+    game_modifiers.gameplay.powerups.powerup_nuke.show_toast = true;
+    game_modifiers.gameplay.powerups.powerup_instakill.show_toast = true;
+    game_modifiers.gameplay.powerups.powerup_double_points.show_toast = true;
+    game_modifiers.gameplay.powerups.powerup_max_ammo.show_toast = true;
+    game_modifiers.gameplay.powerups.powerup_free_perk.show_toast = true;
+    game_modifiers.gameplay.powerups.powerup_weapon_upgrade.show_toast = true;
+    game_modifiers.gameplay.powerups.powerup_bonus_points.show_toast = true;
+    game_modifiers.gameplay.powerups.powerup_carpenter.show_toast = true;
+
+    game_modifiers.gameplay.powerups.powerup_nuke.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_nuke.voiceover, "sounds/modes/festive/kaboom.wav");
+    game_modifiers.gameplay.powerups.powerup_instakill.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_instakill.voiceover, "sounds/modes/festive/insta_kill.wav");
+    game_modifiers.gameplay.powerups.powerup_double_points.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_double_points.voiceover, "sounds/modes/festive/double_points.wav");
+    game_modifiers.gameplay.powerups.powerup_max_ammo.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_max_ammo.voiceover, "sounds/modes/festive/maxammo.wav");
+    game_modifiers.gameplay.powerups.powerup_free_perk.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_free_perk.voiceover, "sounds/modes/festive/free_perk.wav");
+    game_modifiers.gameplay.powerups.powerup_weapon_upgrade.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_weapon_upgrade.voiceover, "sounds/modes/festive/upgrade.wav");
+    game_modifiers.gameplay.powerups.powerup_bonus_points.voiceover = Modifiers_ReplaceString(game_modifiers.gameplay.powerups.powerup_bonus_points.voiceover, "sounds/modes/festive/bonus_points.wav");
     game_modifier_hellhound_fog_color = "200 525 60 25 45";
     game_modifier_default_fog_color = "240 2000 60 45 45";
     game_modifiers.interface.rounds.color = '80 40 0';

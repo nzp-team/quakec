@@ -267,19 +267,7 @@ void() NewRound =
 	tempe = find(world, classname, "player");
 	while (tempe)
 	{
-		if(tempe.grenades & 1)
-		{
-			tempe.primary_grenades = tempe.primary_grenades + 2;
-			if (tempe.primary_grenades > 4)
-				tempe.primary_grenades = 4;
-		}
-
-		if(tempe.grenades & 2)
-		{
-			tempe.secondary_grenades = tempe.secondary_grenades + 2;
-			if (tempe.secondary_grenades > 2)
-				tempe.secondary_grenades = 2;
-		}
+		Equipment_Refill(tempe, true);
 
 		// Set everyone to full health.
 		tempe.health = tempe.max_health;

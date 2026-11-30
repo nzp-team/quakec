@@ -39,6 +39,14 @@ string(float wep, float weapon_tier) GetWeaponName =
 
 	switch (wep)
 	{
+		case W_CROSS: weapon_name = "Crossbow Explosive Tip"; break;
+		case W_LAWTON: weapon_name = "Awful Lawton"; break;
+		case W_M16:
+			weapon_name = "M16";
+			break;
+		case W_SKULL:
+			weapon_name = "Skullcrusher";
+			break;
 		case W_COLT:
 			weapon_name = "Colt M1911";
 			break;
@@ -199,10 +207,19 @@ string(float wep, float weapon_tier) GetWeaponName =
 			weapon_name = "Bowie Knife";
 			break;
 		case W_GRENADE:
-			weapon_name = "Grenades";
+			weapon_name = "Stielhandgranate";
+			break;
+		case W_STICKY:
+			weapon_name = "No. 74 ST";
 			break;
 		case W_BETTY:
 			weapon_name = "Bouncing Betty";
+			break;
+		case W_DEATH:
+			weapon_name = "Death Machine";
+			break;
+		case W_MONKEY:
+			weapon_name = "Monkey Bomb";
 			break;
     	case W_TESLA:
       		weapon_name = "Wunderwaffe DG-2";
@@ -248,6 +265,12 @@ float(float wep) GetFiretype =
 
 	switch (wep)
 	{
+		case W_CROSS:
+		case W_LAWTON: return FIRETYPE_CROSSBOW;
+		case W_M16:
+			return FIRETYPE_SEMIAUTO;
+		case W_SKULL:
+			return FIRETYPE_FULLAUTO;
 		case W_COLT:
 			return FIRETYPE_SEMIAUTO;
 		case W_BIATCH:
@@ -354,6 +377,8 @@ float(float wep, float current_perks, float type) getWeaponMultiplier =
 
 	switch (wep)
 	{
+		case W_DEATH:
+			return type == HEAD_X ? 2 : 1;
 		case W_COLT:
 			switch (type)
 			{
@@ -603,6 +628,11 @@ float(float wep, float current_perks, float type) getWeaponMultiplier =
 				case LIMBS_X: 		multiplier = 1; break;
 			}
 			break;
+		case W_M16:
+		case W_SKULL:
+			if (type == HEAD_X)
+				multiplier = wep == W_M16 ? 4 : 5;
+			break;
 		case W_STG:
 			switch (type)
 			{
@@ -675,6 +705,8 @@ float(float wep) getWeaponMag =
 
 	switch (wep)
 	{
+		case W_CROSS:
+		case W_LAWTON: return 1;
 		case W_COLT:
 			return 8;
 		case W_BIATCH:
@@ -763,6 +795,10 @@ float(float wep) getWeaponMag =
 			return 21;
 		case W_PORTERMK2:
 			return 42;
+		case W_M16:
+			return 30;
+		case W_SKULL:
+			return 30;
 		case W_STG:
 			return 30;
 		case W_SPATZ:
@@ -792,6 +828,8 @@ float(float wep) getWeaponAmmo =
 
 	switch (wep)
 	{
+		case W_CROSS:
+		case W_LAWTON: return 12;
 		case W_COLT:
 			weapon_ammo = 80;
 			break;
@@ -922,6 +960,12 @@ float(float wep) getWeaponAmmo =
 		case W_SNUFF:
 			weapon_ammo = 60;
 			break;
+		case W_M16:
+			weapon_ammo = 120;
+			break;
+		case W_SKULL:
+			weapon_ammo = 270;
+			break;
 		case W_STG:
 			weapon_ammo = 180;
 			break;
@@ -968,6 +1012,13 @@ float(float wep, float weapon_tier) getWeaponDamage =
 
 	switch (wep)
 	{
+		case W_CROSS:
+		case W_LAWTON:
+			weapon_damage = 675;
+			break;
+		case W_DEATH:
+			weapon_damage = 500;
+			break;
 		case W_COLT:
 			weapon_damage = 20;
 			break;
@@ -1090,6 +1141,12 @@ float(float wep, float weapon_tier) getWeaponDamage =
 		case W_SNUFF:
 			weapon_damage = 240;
 			break;
+		case W_M16:
+			weapon_damage = 100;
+			break;
+		case W_SKULL:
+			weapon_damage = 150;
+			break;
 		case W_STG:
 			weapon_damage = 100;
 			break;
@@ -1151,6 +1208,8 @@ float(float wep, float penetration_times) getWeaponPenetration =
 
 	switch (wep)
 	{
+		case W_DEATH:
+			return penetration_times < 3;
 		case W_COLT:
 		case W_BIATCH:
 			if (penetration_times >= 2)
@@ -1245,6 +1304,8 @@ float(float wep, float penetration_times) getWeaponPenetration =
 			if (penetration_times >= 5)
 				return 0;
 			return 1;
+		case W_M16:
+		case W_SKULL:
 		case W_STG:
 		case W_SPATZ:
 			if (penetration_times >= 2)
@@ -1275,6 +1336,24 @@ float(float wep, float delaytype) getWeaponDelay =
 
 	switch (wep)
 	{
+		case W_CROSS:
+		case W_LAWTON:
+			if (delaytype == RELOAD) return 2.05;
+			if (delaytype == FIRE) return 0.33;
+			if (delaytype == PUTOUT) return 0.3;
+			if (delaytype == TAKEOUT) return 0.5;
+			break;
+		case W_M16:
+		case W_SKULL:
+			if (delaytype == RELOAD)
+				return 2.40;
+			else if (delaytype == FIRE)
+				return wep == W_M16 ? 0.09 : 0.11;
+			else if (delaytype == PUTOUT)
+				return 0.55;
+			else if (delaytype == TAKEOUT)
+				return 0.5;
+			break;
 		case W_COLT:
 			if (delaytype == RELOAD)
 				return 1.9;
@@ -1700,6 +1779,8 @@ float GetWeaponWalkSpeed(float perks, float weapon)
 		case W_AFTERBURNER:
 		case W_PPSH:
 		case W_REAPER:
+		case W_M16:
+		case W_SKULL:
 		case W_STG:
 		case W_SPATZ:
 		case W_THOMPSON:
@@ -1781,6 +1862,8 @@ vector GetWeaponADSOfs(float wep) =
 		
 	switch(wep)
 	{
+		case W_CROSS:
+		case W_LAWTON: return [-7096, 2922, -2000];
 		case W_COLT:
 		case W_BIATCH:
 			return [-3479.2, 1050, -4000];
@@ -1842,6 +1925,9 @@ vector GetWeaponADSOfs(float wep) =
 		case W_TYPE:
 		case W_SAMURAI:
 			return [-400, -200, 0];
+		case W_M16:
+		case W_SKULL:
+			return [-6100, 200, -1700];
 		case W_STG:
 		case W_SPATZ:
 			return [-9834, 2920, -17000];
@@ -1868,6 +1954,62 @@ float(float wep, float frametype, optional float z) GetFrame =
 {
 	switch (wep)
 	{
+		case W_CROSS:
+		case W_LAWTON:
+			switch (frametype) {
+				case FIRE_START: return 1;
+				case FIRE_END: return 6;
+				case RELOAD_START: return 7;
+				case RELOAD_END: return 38;
+				case SPRINT_IN_START: return 39;
+				case SPRINT_IN_END: return 40;
+				case SPRINT_OUT_START: return 41;
+				case SPRINT_OUT_END: return 42;
+				case PUT_OUT_START: return 42;
+				case PUT_OUT_END: return 45;
+				case TAKE_OUT_START: return 47;
+				case TAKE_OUT_END: return 51;
+				case RELOAD_CANCEL: return 30;
+			}
+			break;
+		case W_M16:
+		case W_SKULL:
+			switch (frametype)
+			{
+				case FIRE_START:
+					return 1;
+				case FIRE_END:
+					return 2;
+				case RELOAD_START:
+					return 3;
+				case RELOAD_END:
+					return 33;
+				case SPRINT_IN_START:
+					return 53;
+				case SPRINT_IN_END:
+				case SPRINT_START:
+				case SPRINT_END:
+					return 54;
+				case SPRINT_OUT_START:
+					return 55;
+				case SPRINT_OUT_END:
+					return 56;
+				case TAKE_OUT_START:
+					return 49;
+				case TAKE_OUT_END:
+					return 51;
+				case PUT_OUT_START:
+					return 35;
+				case PUT_OUT_END:
+					return 37;
+				case FIRST_TAKE_START:
+					return 37;
+				case FIRST_TAKE_END:
+					return 48;
+				case RELOAD_CANCEL:
+					return 30;
+			}
+			break;
 		case W_COLT:
 			switch (frametype)
 			{
@@ -2852,6 +2994,15 @@ string(float wep, float gorvmodel) GetWeaponModel =
 
 	switch (wep)
 	{
+		case W_CROSS:
+		case W_LAWTON: return gorvmodel ? "models/weapons/crossbow/g_crossbow.mdl" : "models/weapons/crossbow/v_crossbow.mdl";
+		case W_M16:
+		case W_SKULL:
+			if (gorvmodel)
+				return "models/weapons/m16/g_m16.mdl";
+			return "models/weapons/m16/v_m16.mdl";
+		case W_DEATH:
+			return gorvmodel ? "models/pu/deathmachine!.mdl" : "models/weapons/death/v_deathmachine.mdl";
 		case W_COLT:
 			if (gorvmodel)
 				return ("models/weapons/m1911/g_colt.mdl");
@@ -3019,13 +3170,21 @@ string(float wep, float gorvmodel) GetWeaponModel =
 		case W_GRENADE:
 			if (gorvmodel)
 				return ("models/weapons/grenade/g_grenade.mdl");
+			return ("models/weapons/grenade/v_grenade.mdl");
+		case W_STICKY:
+			if (gorvmodel)
+				return ("models/weapons/grenade/g_sticky.mdl");
 			else
-				return ("models/weapons/grenade/v_grenade.mdl");
+				return ("models/weapons/grenade/v_sticky.mdl");
 		case W_BETTY:
 			if (gorvmodel)
 				return ("models/weapons/grenade/g_betty.mdl");
 			else
 				return ("models/weapons/grenade/v_betty.mdl");
+		case W_MONKEY:
+			if (gorvmodel)
+				return ("models/weapons/monkey/g_monkey.mdl");
+			return ("models/weapons/monkey/v_monkey.mdl");
 		case W_BOWIE:
 			if (gorvmodel)
 				return ("models/weapons/knife/g_bowie.mdl");
@@ -3053,6 +3212,12 @@ string(float weapon, float has_bowie_knife) GetWeapon2Model =
 
 	switch (weapon)
 	{
+		case W_M16:
+			return "models/weapons/m16/v_m16_b.mdl";
+		case W_SKULL:
+			return "models/weapons/m16/v_m16_gl.mdl";
+		case W_DEATH:
+			return "models/weapons/death/v_deathbarrel.mdl";
 		case W_BIATCH:
 			return ("models/weapons/m1911/v_biatch_left.mdl");		
 		case W_KAR_SCOPE:
@@ -3084,6 +3249,8 @@ string(float wep) GetWeaponSound =
 
 	switch (wep)
 	{
+		case W_CROSS:
+		case W_LAWTON: return "sounds/weapons/crossbow/shoot.wav";
 		case W_BIATCH:
 		case W_COLT:
 			return "sounds/weapons/colt/shoot.wav";
@@ -3152,6 +3319,9 @@ string(float wep) GetWeaponSound =
 		case W_SAWNOFF:
     	case W_SNUFF:
 			return "sounds/weapons/shotgun/shoot.wav";
+		case W_M16:
+		case W_SKULL:
+			return "sounds/weapons/m16/shoot.wav";
 		case W_STG:
     	case W_SPATZ:
 			return "sounds/weapons/stg/shoot.wav";
@@ -3199,6 +3369,7 @@ string(float wep) GetLeftWeaponModel = {
 float(float wep) IsPapWeapon = {
 
 	switch(wep) {
+		case W_LAWTON: return true;
 		case W_BIATCH:
 		case W_ARMAGEDDON:
 		case W_GIBS:
@@ -3220,6 +3391,7 @@ float(float wep) IsPapWeapon = {
 		case W_PORTER:
 		case W_PORTERMK2:
 		case W_SNUFF:
+		case W_SKULL:
 		case W_SPATZ:
 		case W_GUT:
 		case W_SAMURAI:
@@ -3254,6 +3426,9 @@ float(float wep)  EqualNonPapWeapon =
 {
 
 	switch (wep) {
+		case W_LAWTON: return W_CROSS;
+		case W_SKULL:
+			return W_M16;
 		case W_BIATCH:
 			return W_COLT;
 		case W_ARMAGEDDON:
@@ -3322,6 +3497,7 @@ float(float wep)  EqualPapWeapon =
 {
 
 	switch (wep) {
+		case W_CROSS: return W_LAWTON;
 		case W_COLT:
 			return W_BIATCH;
 		case W_KAR:
@@ -3366,6 +3542,8 @@ float(float wep)  EqualPapWeapon =
 			return W_PORTERMK2;
 		case W_SAWNOFF:
 			return W_SNUFF;
+		case W_M16:
+			return W_SKULL;
 		case W_STG:
 			return W_SPATZ;
 		case W_TRENCH:
@@ -3387,6 +3565,34 @@ float(float wep)  EqualPapWeapon =
 
 float(float wep, float anim_style, float dualwep, float curweaponframe)	PlayWeaponSound =
 {
+	if ((wep == W_M16 || wep == W_SKULL) && anim_style == TAKEOUT) {
+		if (curweaponframe == 41) {
+			Sound_PlaySound(self, "sounds/weapons/m16/boltback.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+			return true;
+		} else if (curweaponframe == 44) {
+			Sound_PlaySound(self, "sounds/weapons/m16/boltrelease.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+			return true;
+		}
+		return false;
+	}
+
+	if (wep == W_SKULL && anim_style == UNDERBARREL) {
+		if (curweaponframe == 64) {
+			Sound_PlaySound(self, "sounds/weapons/m16/button.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+			return true;
+		} else if (curweaponframe == 65) {
+			Sound_PlaySound(self, "sounds/weapons/m16/grenade_open.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+			return true;
+		} else if (curweaponframe == 74) {
+			Sound_PlaySound(self, "sounds/weapons/m16/grenade_insert.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+			return true;
+		} else if (curweaponframe == 79) {
+			Sound_PlaySound(self, "sounds/weapons/m16/grenade_close.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+			return true;
+		}
+		return false;
+	}
+
 	if (anim_style == KNIFE && wep != W_BK && wep != W_KRAUS) {
 		if (curweaponframe == 6) {
 			self.punchangle_x = -2;
@@ -3429,6 +3635,17 @@ float(float wep, float anim_style, float dualwep, float curweaponframe)	PlayWeap
 
 
 	switch (wep) {
+		case W_CROSS:
+		case W_LAWTON:
+			if (curweaponframe == 14)
+				Sound_PlaySound(self, "sounds/weapons/crossbow/string.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+			else if (curweaponframe == 27)
+				Sound_PlaySound(self, "sounds/weapons/crossbow/set.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+			else if (curweaponframe == 30)
+				Sound_PlaySound(self, "sounds/weapons/crossbow/snap.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+			else
+				return false;
+			return true;
 		case W_COLT:
 			if (curweaponframe == 5) {
 				Sound_PlaySound(self, "sounds/weapons/colt/magout.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
@@ -3768,6 +3985,21 @@ float(float wep, float anim_style, float dualwep, float curweaponframe)	PlayWeap
 				return true;
 			}
 			return false;
+		case W_M16:
+		case W_SKULL:
+			if (anim_style != RELOAD)
+				return false;
+			if (curweaponframe == 8) {
+				Sound_PlaySound(self, "sounds/weapons/m16/magout.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+				return true;
+			} else if (curweaponframe == 18) {
+				Sound_PlaySound(self, "sounds/weapons/m16/magin.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+				return true;
+			} else if (curweaponframe == 26) {
+				Sound_PlaySound(self, "sounds/weapons/m16/button.wav", SOUND_TYPE_WEAPON_OTHER, SOUND_PRIORITY_PLAYALWAYS);
+				return true;
+			}
+			return false;
 		case W_STG:
 		case W_SPATZ:
 			if (curweaponframe == 15) {
@@ -3861,6 +4093,19 @@ void(float weptype) precache_extra =
 {
 
 	switch (weptype) {
+		case W_CROSS:
+		case W_LAWTON:
+			precache_model("models/weapons/crossbow/arrow.mdl");
+			precache_sound("sounds/weapons/crossbow/shoot.wav");
+			precache_sound("sounds/weapons/crossbow/string.wav");
+			precache_sound("sounds/weapons/crossbow/set.wav");
+			precache_sound("sounds/weapons/crossbow/snap.wav");
+			precache_sound("sounds/weapons/crossbow/impact.wav");
+			precache_sound("sounds/weapons/crossbow/fuse.wav");
+			break;
+		case W_MONKEY:
+			Monkey_Precache();
+			break;
 		case W_COLT:
 		case W_BIATCH:
 			precache_sound("sounds/weapons/colt/shoot.wav");
@@ -4041,6 +4286,21 @@ void(float weptype) precache_extra =
 			precache_model("models/misc/raybeam.mdl");
 			precache_model ("models/weapons/ray2/v_ray2_energy.mdl");
 			break;
+		case W_M16:
+		case W_SKULL:
+			precache_model(GetWeapon2Model(W_M16, false));
+			precache_model(GetWeapon2Model(W_SKULL, false));
+			precache_sound("sounds/weapons/m16/shoot.wav");
+			precache_sound("sounds/weapons/m16/magout.wav");
+			precache_sound("sounds/weapons/m16/magin.wav");
+			precache_sound("sounds/weapons/m16/boltback.wav");
+			precache_sound("sounds/weapons/m16/boltrelease.wav");
+			precache_sound("sounds/weapons/m16/button.wav");
+			precache_sound("sounds/weapons/m16/grenade_launch.wav");
+			precache_sound("sounds/weapons/m16/grenade_open.wav");
+			precache_sound("sounds/weapons/m16/grenade_insert.wav");
+			precache_sound("sounds/weapons/m16/grenade_close.wav");
+			break;
 		case W_STG:
 		case W_SPATZ:
 			precache_sound ("sounds/weapons/stg/magout.wav");
@@ -4099,6 +4359,8 @@ float(float wep) getWeaponRecoilReturn =
 
 	switch (wep)
 	{
+		case W_DEATH:
+			return 1000;
 		case W_COLT:
 			return 750;
 		case W_BIATCH:
@@ -4185,6 +4447,8 @@ float(float wep) getWeaponRecoilReturn =
 			return 1000;
 		case W_SNUFF:
 			return 1000;
+		case W_M16:
+		case W_SKULL:
 		case W_STG:
 			return 2400;
 		case W_SPATZ:
@@ -4231,6 +4495,10 @@ float(float weapon, float stance) CrossHairWeapon =
 		case W_PULVERIZER:
 			crosshair_spread = 65;
 			break;
+		case W_M16:
+		case W_SKULL:
+			crosshair_spread = 20;
+			break;
 		case W_MP40:
 		case W_AFTERBURNER:
 		case W_STG:
@@ -4251,6 +4519,7 @@ float(float weapon, float stance) CrossHairWeapon =
 			break;
 		case W_BROWNING:
 		case W_ACCELERATOR:
+		case W_DEATH:
 		case W_MG:
 		case W_BARRACUDA:
 			crosshair_spread = 30;
@@ -4315,6 +4584,8 @@ float(float weapon, float stance) CrossHairMaxSpread =
 	{
 		case W_COLT:
 		case W_BIATCH:
+		case W_M16:
+		case W_SKULL:
 		case W_STG:
 		case W_SPATZ:
 		case W_MP40:
@@ -4331,6 +4602,7 @@ float(float weapon, float stance) CrossHairMaxSpread =
 		case W_IMPELLER:
 		case W_MP5K:
 		case W_KOLLIDER:
+		case W_DEATH:
 		case W_MG:
 		case W_BARRACUDA:
 		case W_PPSH:
@@ -4529,6 +4801,8 @@ vector(float wep) GetWeaponRecoil =
 			guaranteed = '0 35 0';
 			kick_change = '30 30 30';
 			break;
+		case W_M16:
+		case W_SKULL:
 		case W_STG:
 			kick_change = '15 44 15';
 			break;
@@ -4603,6 +4877,7 @@ vector(float wep) GetWeaponRecoil =
 		case W_WIDOW:
 			kick_change = '0 50 0';
 			break;
+		case W_DEATH:
 		case W_MG:
 			kick_change = '40 30 40';
 			break;
@@ -4715,6 +4990,9 @@ vector (float wep) GetWeaponFlash_Offset =
 			case W_MP5K:
 			case W_KOLLIDER:
 				return [10327, -9776, 45327];
+			case W_M16:
+			case W_SKULL:
+				return [5730, -6030, 80000];
 			case W_STG:
 			case W_SPATZ:
 				return [10300, -10230, 100000];
@@ -4797,6 +5075,8 @@ float (float wep) GetWeaponFlash_Size = {
 		case W_MP5K:
 		case W_KOLLIDER:
 			return 10;
+		case W_M16:
+		case W_SKULL:
 		case W_STG:
 		case W_SPATZ:
 			return 16;
@@ -4877,6 +5157,9 @@ float(float wep) GetWeaponZoomAmount =
 		case W_MP5K:
 		case W_KOLLIDER:
 			return 10;
+		case W_M16:
+		case W_SKULL:
+			return 30;
 		case W_STG:
 		case W_SPATZ:
 			return 20;
@@ -5249,6 +5532,7 @@ float(float weapon) WepDef_IsRayGun =
 float(string weapon) WepDef_GetWeaponIDFromName =
 {
 	switch(weapon) {
+		case "crossbow": return W_CROSS;
 		case "m1911": return W_COLT;
 		case "kar98k": return W_KAR;
 		case "thompson": return W_THOMPSON;
@@ -5276,7 +5560,10 @@ float(string weapon) WepDef_GetWeaponIDFromName =
 		case "wunderwaffe": return W_TESLA;
 		case "mp5k": return W_MP5K;
 		case "springfield": return W_SPRING;
+		case "m16": return W_M16;
 		case "ray_gun_2": return W_RAYMK2;
+		case "monkey_bomb": return W_MONKEY;
+		case "sticky_grenade": return W_STICKY;
 		default: return W_NOWEP;
 	}
 	return W_COLT;
@@ -5354,6 +5641,9 @@ vector(float weapon) WepDef_GetLeftFlashOffset =
 float(float weapon) WepDef_WeaponSecondaryModelIsAttachment =
 {
 	switch(weapon) {
+		case W_M16:
+		case W_SKULL:
+		case W_DEATH:
 		case W_KAR_SCOPE:
 		case W_HEADCRACKER:
 		case W_BK:
@@ -5406,6 +5696,7 @@ float(float weapon) WepDef_Weapon2ModelIsUnlit =
 float(float weapon) WepDef_GetWeaponBurstCount =
 {
 	switch(weapon) {
+		case W_M16:
 		case W_RAYMK2:
 		case W_PORTERMK2:
 			return 3;

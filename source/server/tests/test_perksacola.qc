@@ -70,6 +70,25 @@ void() Test_Perks_NameOverridePreserved =
 	remove(machine);
 };
 
+void() Test_Perks_WunderfizzOfferName =
+{
+	entity machine = find(world, classname, "perk_cherry");
+	float spawned = !machine;
+	if (spawned) {
+		Test_Assert(Perk_OfferName(P_CHERRY) == "Electric Cherry", "Absent perk machine lost its default name");
+		machine = spawn();
+		machine.classname = "perk_cherry";
+	}
+
+	string old_name = machine.name;
+	machine.name = "Warehouse Cherry";
+	Test_Assert(Perk_OfferName(P_CHERRY) == machine.name, "Offer ignored the matching machine's name");
+	Test_Assert(Perk_OfferName(0) == "Perk-a-Cola", "Unknown perk lost its generic name");
+	machine.name = old_name;
+	if (spawned)
+		remove(machine);
+};
+
 // MARK: Jugger-Nog
 
 //
