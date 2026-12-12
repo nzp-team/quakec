@@ -325,7 +325,7 @@ void() Test_Weapons_BurstTriggerAndCrosshair =
 		W_Fire_Burst(S_RIGHT);
 		Test_Assert((self.weapons[0].weapon_magazine == 3 && !self.weapon_burst_count), "Trigger lock prevented the burst from finishing!");
 		Test_Assert(!self.grenade_delay, "Completed burst left the grenade crosshair selected!");
-		Test_Assert(self.auto_semiauto_ready > time + AUTO_SEMI_REPEAT_DELAY, "Burst did not include its final shot cooldown in assisted repeat timing!");
+		Test_Assert(self.auto_semiauto_ready > time + 0.20, "Burst did not include its final shot cooldown in assisted repeat timing!");
 
 		self.fire_delay = self.reload_delay = 0;
 		W_Fire(S_RIGHT);
