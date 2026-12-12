@@ -214,18 +214,19 @@ void() Test_Weapons_BurstCannotBeInterruptedBySwap =
 void() Test_Weapons_AutoSemiTrigger =
 {
 	entity old_self = self;
+	float repeat_delay = 0.20;
 
 	self = spawn();
 	self.semi_actions = SEMIACTION_FIRE_RIGHT | SEMIACTION_FIRE_LEFT;
-	self.fire_delay = time - 0.24;
-	self.fire_delay2 = time - 0.26;
+	self.fire_delay = time - repeat_delay + 0.01;
+	self.fire_delay2 = time - repeat_delay - 0.01;
 	Test_Assert(!WeaponCore_SemiTriggerReady(S_RIGHT), "Default semi-auto repeated without a trigger release!");
 
 	self.auto_semiauto = true;
 	Test_Assert(!WeaponCore_SemiTriggerReady(S_RIGHT), "Assisted shot ignored its extra repeat delay!");
 	Test_Assert(WeaponCore_SemiTriggerReady(S_LEFT), "Left-hand repeat used the right-hand cooldown!");
 
-	self.fire_delay = time - 0.26;
+	self.fire_delay = time - repeat_delay - 0.01;
 	Test_Assert(WeaponCore_SemiTriggerReady(S_RIGHT), "Assisted trigger did not repeat after cooldown!");
 
 	self.auto_semiauto_ready = time + 0.01;
