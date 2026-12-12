@@ -44,6 +44,16 @@ void() Test_Rounds_NewClientsDontCauseReset =
     rounds = old_rounds;
 };
 
+entity(string delay_class, string delay_target) Test_Rounds_FindDelay =
+{
+    entity pending = find(world, classname, delay_class);
+
+    while (pending != world && pending.target != delay_target)
+        pending = find(pending, classname, delay_class);
+
+    return pending;
+};
+
 void(float end_delay_rounds, float start_delay_rounds) Test_Rounds_DelayTiming =
 {
     entity oldself = self;
@@ -71,7 +81,7 @@ void(float end_delay_rounds, float start_delay_rounds) Test_Rounds_DelayTiming =
 
     Test_Assert(counter.frags == 2, "Round delay fired immediately instead of being queued!");
     string delay_class = end_mode ? "RoundEndDelayedUse" : "DelayedUse";
-    entity pending = find(world, classname, delay_class);
+    entity pending = Test_Rounds_FindDelay(delay_class, counter.targetname);
     Test_Assert(pending != world, "Round delay was not queued!");
     if (pending != world) {
         Test_Assert(pending.enemy == oldself, "Round delay lost its activator!");
@@ -87,7 +97,7 @@ void(float end_delay_rounds, float start_delay_rounds) Test_Rounds_DelayTiming =
         RoundDelayEndTargets();
         if (end_mode) {
             Test_Assert(counter.frags == 0, "End delay did not fire both targets with the Off state!");
-            Test_Assert(find(world, classname, delay_class) == world, "End delay was not removed!");
+            Test_Assert(Test_Rounds_FindDelay(delay_class, counter.targetname) == world, "End delay was not removed!");
             RoundDelayEndTargets();
             Test_Assert(counter.frags == 0, "End delay fired more than once!");
         } else {

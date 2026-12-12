@@ -101,12 +101,14 @@ float global_trace_damage_multiplier;
 
 .float has_ads_toggle;
 .float ads_release;
+.float toggle_ads;
+.float aim_hold;
+.float aim_button_down;
 .float has_doubletap_damage_buff;
 
 .vector oldvelocity;
 .float lastsound_time;
 string mappath;
-.float ads_toggle;
 #define MAX_CLIENT_SLOTS 16 // Vril MAX_SCOREBOARD, client edicts are numbered 1 through 16.
 float player_count;
 .string fog;		// used for hacking in changing fog from world.fog for legacy maps
@@ -233,6 +235,10 @@ void (float shotcount, float sprd, float Damage, float side) FireTrace;
 
 // Semi-automatic actions (requires button release)
 .float semi_actions;
+
+.float auto_semiauto;
+.float auto_semiauto_ready;
+.float auto_semiauto_ready2;
 
 #define MAX_PLAYER_WEAPONS 		3
 #define MULEKICK_WEAPON_SLOT	3
@@ -421,7 +427,6 @@ float zombie_spawn_timer; // the actual timer for spawn delay
 .entity tesla_arc_parent; // Zombie - Track the entity that we arced from
 .entity tesla_arc_owner; // Zombie - Player ent that fired the tesla
 void(vector pos) tesla_spark;
-
 
 
 .float iszomb;

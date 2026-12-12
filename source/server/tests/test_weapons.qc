@@ -211,6 +211,92 @@ void() Test_Weapons_BurstCannotBeInterruptedBySwap =
 	self.downed = old_downed;
 };
 
+void() Test_Weapons_AutoSemiTrigger =
+{
+	entity old_self = self;
+	float repeat_delay = 0.20;
+
+	self = spawn();
+	self.semi_actions = SEMIACTION_FIRE_RIGHT | SEMIACTION_FIRE_LEFT;
+	self.fire_delay = time - repeat_delay + 0.01;
+	self.fire_delay2 = time - repeat_delay - 0.01;
+	Test_Assert(!WeaponCore_SemiTriggerReady(S_RIGHT), "Default semi-auto repeated without a trigger release!");
+
+	self.auto_semiauto = true;
+	Test_Assert(!WeaponCore_SemiTriggerReady(S_RIGHT), "Assisted shot ignored its extra repeat delay!");
+	Test_Assert(WeaponCore_SemiTriggerReady(S_LEFT), "Left-hand repeat used the right-hand cooldown!");
+
+	self.fire_delay = time - repeat_delay - 0.01;
+	Test_Assert(WeaponCore_SemiTriggerReady(S_RIGHT), "Assisted trigger did not repeat after cooldown!");
+
+	self.auto_semiauto_ready = time + 0.01;
+	Test_Assert(!WeaponCore_SemiTriggerReady(S_RIGHT), "Burst repeat ignored its final shot cooldown!");
+
+	self.auto_semiauto_ready = time - 0.01;
+	Test_Assert(WeaponCore_SemiTriggerReady(S_RIGHT), "Completed burst cooldown blocked assisted repeat!");
+
+	self.auto_semiauto_ready = time + 1;
+	self.semi_actions &= ~SEMIACTION_FIRE_RIGHT;
+	self.fire_delay = time;
+	Test_Assert(WeaponCore_SemiTriggerReady(S_RIGHT), "Manual trigger release inherited the assisted repeat delay!");
+
+	remove(self);
+	self = old_self;
+};
+
+void() Test_Weapons_ADSToggle =
+{
+	entity old_self = self;
+
+	self = spawn();
+	self.weapon = W_COLT;
+	self.impulse = 26;
+	Impulse_Functions();
+	Test_Assert(self.ads_release, "Impulse 26 did not toggle ADS on!");
+
+	self.impulse = 26;
+	Impulse_Functions();
+	Test_Assert(!self.ads_release, "Impulse 26 did not toggle ADS off!");
+
+	self.toggle_ads = true;
+	self.button8 = true;
+	WeaponCore_UpdateADSToggle();
+	Test_Assert(self.ads_release, "First Aim press did not toggle ADS on!");
+
+	WeaponCore_UpdateADSToggle();
+	Test_Assert(self.ads_release, "Holding Aim repeatedly toggled ADS!");
+
+	self.button8 = false;
+	WeaponCore_UpdateADSToggle();
+	Test_Assert(self.ads_release, "Releasing Aim cancelled toggled ADS!");
+
+	self.button8 = true;
+	WeaponCore_UpdateADSToggle();
+	Test_Assert(!self.ads_release, "Second Aim press did not toggle ADS off!");
+
+	self.button8 = false;
+	WeaponCore_UpdateADSToggle();
+	self.aim_hold = self.button8 = true;
+	WeaponCore_UpdateADSToggle();
+	Test_Assert(!self.ads_release, "Combined ADS/fire changed the separate ADS toggle!");
+
+	self.ads_release = true;
+	self.toggle_ads = false;
+	WeaponCore_UpdateADSToggle();
+	Test_Assert(!self.ads_release, "Disabling toggle ADS left it latched!");
+
+	self.toggle_ads = true;
+	self.aim_hold = self.button8 = false;
+	self.weapon = W_BIATCH;
+	WeaponCore_UpdateADSToggle();
+	self.button8 = true;
+	WeaponCore_UpdateADSToggle();
+	Test_Assert(!self.has_ads_toggle && !self.ads_release, "ADS toggle latched akimbo secondary fire!");
+
+	remove(self);
+	self = old_self;
+};
+
 //
 // Test_Weapons_BurstTriggerAndCrosshair()
 // Ensures a weapon swap cannot replace the animation callback responsible for
@@ -240,6 +326,7 @@ void() Test_Weapons_BurstTriggerAndCrosshair =
 		W_Fire_Burst(S_RIGHT);
 		Test_Assert((self.weapons[0].weapon_magazine == 3 && !self.weapon_burst_count), "Trigger lock prevented the burst from finishing!");
 		Test_Assert(!self.grenade_delay, "Completed burst left the grenade crosshair selected!");
+		Test_Assert(self.auto_semiauto_ready > time + 0.20, "Burst did not include its final shot cooldown in assisted repeat timing!");
 
 		self.fire_delay = self.reload_delay = 0;
 		W_Fire(S_RIGHT);

@@ -306,7 +306,6 @@ void() W_TakeOut =
 }
 
 
-
 //RELOAD
 
 void(float side) W_Give_Ammo =
@@ -1032,6 +1031,16 @@ void (float shotcount, float sprd, float Damage, float side) FireTrace =
 
 }
 
+float(float side) WeaponCore_SemiTriggerReady =
+{
+	float mask = side == S_RIGHT ? SEMIACTION_FIRE_RIGHT : SEMIACTION_FIRE_LEFT;
+	float ready_time = side == S_RIGHT ? self.fire_delay : self.fire_delay2;
+	float assisted_ready = side == S_RIGHT ? self.auto_semiauto_ready : self.auto_semiauto_ready2;
+
+	return !(self.semi_actions & mask) || (self.auto_semiauto &&
+		time >= ready_time + 0.20 && time >= assisted_ready);
+};
+
 void(float side) W_Fire;
 void(float side) W_Fire_Burst =
 {
@@ -1158,11 +1167,12 @@ void(float side) W_Fire =
 	// Only enforce the semi-auto lock on initial trigger pulls, not during burst
 	// fire.
 	if (!self.weapon_burst_override && Weapon_IsSemiAutomatic(self.weapon)) {
+		if (!WeaponCore_SemiTriggerReady(side))
+			return;
+
 		if (side == S_RIGHT) {
-			if (self.semi_actions & SEMIACTION_FIRE_RIGHT) return;
 			self.semi_actions |= SEMIACTION_FIRE_RIGHT;
 		} else if (side == S_LEFT) {
-			if (self.semi_actions & SEMIACTION_FIRE_LEFT) return;
 			self.semi_actions |= SEMIACTION_FIRE_LEFT;
 		}
 	}
@@ -1292,6 +1302,13 @@ void(float side) W_Fire =
 		self.weapons[0].weapon_magazine = self.weapons[0].weapon_magazine - 1;
 	} else {
 		self.weapons[0].weapon_magazine_left = self.weapons[0].weapon_magazine_left - 1;
+	}
+
+	if (Weapon_IsSemiAutomatic(self.weapon)) {
+		if (side == S_RIGHT)
+			self.auto_semiauto_ready = time + delay + 0.20;
+		else
+			self.auto_semiauto_ready2 = time + delay + 0.20;
 	}
 
 	// Cooldowns only for initial trigger pull, not follow-up burst shots
@@ -1568,6 +1585,11 @@ void() Change_StanceProne =
 };
 
 
+void() WeaponCore_ToggleADS =
+{
+	self.ads_release = !self.ads_release;
+};
+
 void () Impulse_Functions =
 {
 	if (!self.impulse)
@@ -1625,8 +1647,7 @@ void () Impulse_Functions =
 			Equipment_Select(self.equipment_selected == 0);
 			break;
 		case 26:
-			self.ads_release = !self.ads_release;
-			self.has_ads_toggle = true;
+			WeaponCore_ToggleADS();
 			break;
 		case 34:
 			Underbarrel_Toggle();
@@ -1634,7 +1655,6 @@ void () Impulse_Functions =
 		case 33:
 			Betty_Toggle();
 			break;
-		case 26:
 		case 30:
 			if (self.sprinting)
 				dolphin_dive();
@@ -1919,6 +1939,20 @@ void() WeaponCore_FireButtonReleased =
 	WeaponCore_ResetHoldFireWeapon();
 };
 
+void() WeaponCore_UpdateADSToggle =
+{
+	float toggle = self.toggle_ads && !IsDualWeapon(self.weapon);
+
+	if (self.has_ads_toggle && !toggle)
+		self.ads_release = false;
+
+	if (toggle && !self.aim_hold && self.button8 && !self.aim_button_down)
+		WeaponCore_ToggleADS();
+
+	self.has_ads_toggle = toggle;
+	self.aim_button_down = self.button8;
+};
+
 //
 // WeaponCore_AimButtonPressed()
 // Executed when WeaponCore_ClientLogic
@@ -1950,12 +1984,8 @@ void() WeaponCore_AimButtonPressed =
 
 #endif // FTE
 
-	} 
-	// Don't permit Aiming down the Sights if the client
-	// is moving and Prone.
-	else if (!self.ads_release) {
+	} else {
 		W_AimIn();
-		self.has_ads_toggle = false;
 	}
 };
 
@@ -1966,9 +1996,7 @@ void() WeaponCore_AimButtonPressed =
 //
 void() WeaponCore_AimButtonReleased =
 {
-	// Lower weapon if Aiming down the Sight.
-	if (!self.ads_release)
-		W_AimOut();
+	W_AimOut();
 
 	// Allow akimbo semi-automatic weapons to fire again.
 	if (IsDualWeapon(self.weapon)) {
@@ -2102,6 +2130,11 @@ void() WeaponCore_ClientLogic =
 	if (Betty_Input() || Underbarrel_Input())
 		return;
 
+	WeaponCore_UpdateADSToggle();
+
+	if (self.aim_hold && self.button8 && !IsDualWeapon(self.weapon))
+		WeaponCore_AimButtonPressed();
+
 	// Fire Button Pressed
 	if (self.button0) {
 		WeaponCore_FireButtonPressed();
@@ -2111,30 +2144,15 @@ void() WeaponCore_ClientLogic =
 		WeaponCore_FireButtonReleased();
 	}
 
-	// If Client has ADS bound to impulse 26 (toggle),
-	// check if the flag is set and W_AimIn()
-	if (self.ads_release) {
-		// A bit of a hack -- but if we are using a dual wield weapon
-		// and we've triggered the toggle ADS, emulate a RMB tap and
-		// remove the ADS toggle flag.
-		if (IsDualWeapon(self.weapon)) {
-			self.ads_release = false;
-			self.has_ads_toggle = false;
-			WeaponCore_AimButtonPressed();
-			WeaponCore_AimButtonReleased();
-			return;
-		}
-		W_AimIn();
-	} else if (self.has_ads_toggle) {
-		W_AimOut();
-	}
-
-	// ADS Button Pressed
-	if (self.button8) {
+	if (self.ads_release && IsDualWeapon(self.weapon)) {
+		self.ads_release = false;
 		WeaponCore_AimButtonPressed();
-	}
-	// ADS Button Released
-	else {
+		WeaponCore_AimButtonReleased();
+	} else if (self.ads_release) {
+		W_AimIn();
+	} else if (self.button8 && (!self.has_ads_toggle || self.aim_hold)) {
+		WeaponCore_AimButtonPressed();
+	} else {
 		WeaponCore_AimButtonReleased();
 	}
 
