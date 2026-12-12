@@ -1761,7 +1761,7 @@ float() Zombie_JogWalkChance =
 {
 	switch(cvar("sv_difficulty")) {
 		case 0: return 70;
-		case 1: return 60;
+		case 1: return 85;
 		case 2: return 50;
 		case 3: return -1;
 	}
@@ -1772,7 +1772,7 @@ float() Zombie_JogWalkChance =
 void(entity szombie) SetZombieWalk =
 {	
 	float zombie_move_speed_threshold = (rounds - 1) * 8;
-	float walktype_chance = rint((random() * Zombie_BasicWalkChance())) + zombie_move_speed_threshold;
+	float walktype_chance = rint((random() * fabs(Zombie_BasicWalkChance()))) + zombie_move_speed_threshold;
 
 	// Walking Zombie
 	if (walktype_chance <= Zombie_BasicWalkChance()) {
