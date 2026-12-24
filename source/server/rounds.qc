@@ -144,7 +144,7 @@ void() updateDogRound =
 	}
 }
 
-void() PlayerSpawn;
+void(optional float spawn_round) PlayerSpawn;
 
 void() EndRound =
 {
@@ -156,7 +156,7 @@ void() EndRound =
 		if(who.is_spectator)
 		{
 			self = who;
-			PlayerSpawn();
+			PlayerSpawn(rounds + 1);
 		}
 		who = find(who, classname, "spectator");
 	}

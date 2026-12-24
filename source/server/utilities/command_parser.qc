@@ -27,15 +27,10 @@
 
 */
 
-void(vector where, float type) Spawn_Powerup;
 void(entity who, float value, float impacted_by_2x_points) Player_ChangeScore;
 
 // Whether the command prohibits client-sending.
 float client_parse_override;
-
-// Success/Failure return codes
-#define COMMAND_SUCCESS     0
-#define COMMAND_FAILURE     1
 
 //
 // Command_give(params)
@@ -274,14 +269,38 @@ float(string params) Command_say =
 }
 
 //
-// Server command table
-// command_name         : Command string entered into developer console.
-// command_function     : QuakeC function called when command is executed.
-//                        Returns 0 for success, 1 for failure.
-// requires_arguments   : Whether or not to expect arguments to be passed 
-//                        with the command.
-// command_description  : Called when no params (when applicable) are given.
+// Command_suicide()
+// Skip the bleed-out timer without giving up the client slot.
 //
+float(string params) Command_suicide =
+{
+	if (cvar("sv_cheats") != 1) {
+		if (player_count > 1)
+			bprint(PRINT_HIGH, "Someone tried to issue Suicide in a Co-Op match. Nice try!\n");
+		else
+			sprint(self, PRINT_HIGH, "Suicide requires sv_cheats to be enabled.\n");
+		return COMMAND_FAILURE;
+	}
+	if (params != "" || in_endgame_sequence || self.classname != "player" || self.is_spectator)
+		return COMMAND_FAILURE;
+	if (player_count < 2 || !Spectator_Cycle(false)) {
+		EndGameSetup(self);
+		return COMMAND_SUCCESS;
+	}
+
+	if (self.downed) {
+		if (self.firer)
+			LastStand_UnlinkRevivee(self);
+		LastStand_RemoveReviveTriggers(self);
+	} else {
+		if (self.sprinting)
+			W_SprintStop();
+		LastStand_Begin(self, true);
+	}
+	LastStand_KillPlayer(self);
+	return COMMAND_SUCCESS;
+};
+
 float(string params) Command_pathfind_test =
 {
 	if (cvar("sv_cheats") != 1) {
@@ -291,15 +310,28 @@ float(string params) Command_pathfind_test =
 	return Pathfind_TestBegin(params);
 }
 
+//
+// Server command table
+// command_name         : Command string entered into developer console.
+// command_function     : QuakeC function called when command is executed.
+//                        Returns 0 for success, 1 for failure.
+// requires_arguments   : Whether or not to expect arguments to be passed
+//                        with the command.
+// command_description  : Called when no params (when applicable) are given.
+//
 var struct {
     string                  command_name;
     float(string params)    command_function;
     float                   requires_arguments;
     string                  command_description;
 } server_commands[] = {
+	{"bot_add", Command_bot_add, false, "Add a teammate [noob|regular|pro] [balanced|aggressive|cautious]. No arguments randomizes skill and style.\n"},
+	{"bot_remove", Command_bot_remove, false, "Remove the last teammate or all bots.\n"},
+	{"bot_status", Command_bot_status, false, "Print teammate decisions and stats.\n"},
     {"addmoney", Command_addmoney, true, "Usage: addmoney <point_value>\n  Gives `point_value` amount of points to the client who requested it.\n"},
 	{"set_bank_balance", Command_set_bank_balance, true, "Usage: set_bank_balance <amount> [bank_key]\n"},
     {"give", Command_give, true, "Usage: give <weapon number>\n  Gives `weapon` of index.\n"},
+	{"suicide", Command_suicide, false, "Bleed out immediately to spectate a teammate. Requires sv_cheats 1.\n"},
 	{"god", Command_godmode, false, "Toggles God Mode.\n"},
 	{"noclip", Command_noclip, false, "Toggles No Clip.\n"},
 	{"sv_tracedmgmultiplier", Command_tracedmgmultiplier, true, "Multiplies damage output with weapons that fire Traces.\n"},
@@ -356,11 +388,25 @@ void(string command_string) SV_ParseClientCommand =
 
 	// Check for 'say' prefix (`cl_chatmode 2` will append it
 	// to everything unregistered by the client). Re-tokenize
-	// if found.
-	if (command == "say" && SV_IsCommand(argv(1))) {
+	// if found. Never turn a chat message into an instant bleed-out.
+	if (command == "say" && argv(1) != "suicide" && SV_IsCommand(argv(1))) {
 		string fixed_command_string = argv(1);
 		tokenize(fixed_command_string);
 		command = argv(0);	
+	}
+
+	if (command == "say" || command == "say_team") {
+		float offset = strlen(command) + 1;
+		float length = strlen(command_string);
+		while (offset < length && substring(command_string, offset, 1) == " ")
+			offset++;
+		string message;
+		if (substring(command_string, offset, 1) == "\"")
+			message = argv(1);
+		else
+			message = substring(command_string, offset, length - offset);
+		BotChat_Hear(self, message);
+		return;
 	}
 
     // Now iterate over our commands

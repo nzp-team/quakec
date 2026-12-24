@@ -44,6 +44,36 @@ void() Test_Rounds_NewClientsDontCauseReset =
     rounds = old_rounds;
 };
 
+void() Test_Rounds_RespawnPointsAfterRoundSix =
+{
+    entity old_self = self;
+    float old_rounds = rounds;
+    float old_rounds_change = rounds_change;
+    float old_round_changetime = round_changetime;
+    float old_points = self.points;
+    float old_score = self.score;
+
+    rounds = 5;
+    self.points = 0;
+    SpectatorSpawn();
+    EndRound();
+    Test_Assert(self.points == PLAYER_STARTPOINTS_NORMAL, "Respawning into round 6 must use the normal point minimum.");
+
+    rounds = 6;
+    SpectatorSpawn();
+    EndRound();
+    Test_Assert(!self.is_spectator && self.points == PLAYER_STARTPOINTS_LATE,
+        "Respawning after round 6 must grant the late round point minimum.");
+    Test_Assert(rounds == 6, "Respawning must leave the round counter unchanged until the next round begins.");
+
+    self = old_self;
+    self.points = old_points;
+    self.score = old_score;
+    rounds = old_rounds;
+    rounds_change = old_rounds_change;
+    round_changetime = old_round_changetime;
+};
+
 entity(string delay_class, string delay_target) Test_Rounds_FindDelay =
 {
     entity pending = find(world, classname, delay_class);

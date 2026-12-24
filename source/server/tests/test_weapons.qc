@@ -108,6 +108,30 @@ void() Test_Weapons_BowieKnife_RemovedAfterRespawn =
     Test_Assert((self.has_bowie_knife == false), "Client still has Bowie Knife!");
 };
 
+void() Test_Weapons_BleedoutClearsInventory =
+{
+    float saved_player_count = player_count;
+    player_count = 2;
+    self.weapon = self.weapons[0].weapon_id = W_COLT;
+    self.weapons[1].weapon_id = W_GEWEHR;
+    self.weapons[2].weapon_id = W_RAY;
+    self.weapons[2].weapon_reserve = 10;
+    self.weapons[2].is_mulekick_weapon = true;
+    self.downed = true;
+    self.beingrevived = false;
+
+    LastStand_KillPlayer(self);
+    Test_Assert(self.is_spectator && !self.weapons[0].weapon_id && !self.weapons[1].weapon_id
+        && !self.weapons[2].weapon_id, "Bleed-out must clear every weapon slot.");
+    Test_Assert(!self.weapons[2].weapon_reserve && !self.weapons[2].is_mulekick_weapon,
+        "Bleed-out must clear the old Mule Kick slot state.");
+
+    PlayerSpawn();
+    Test_Assert(!self.is_spectator && self.weapons[0].weapon_id && self.weapon == self.weapons[0].weapon_id
+        && !self.weapons[1].weapon_id && !self.weapons[2].weapon_id, "Respawn must grant only the starting weapon.");
+    player_count = saved_player_count;
+};
+
 //
 // Test_Weapons_HoldTwoWeapons()
 // Asserts we can hold more than just a single 
@@ -123,6 +147,39 @@ void() Test_Weapons_HoldTwoWeapons =
     Test_Assert((self.weapons[1].weapon_id != 0), "No weapon in slot one!");
 
     Weapon_RemoveWeapon(1);
+};
+
+void() Test_Weapons_HumanWallPurchase =
+{
+    entity saved_self = self;
+    entity saved_other = other;
+    float saved_compatibility = map_compatibility_mode;
+    float saved_multiplier = game_modifiers.gameplay.global.all_items_cost_multiplier;
+    map_compatibility_mode = MAP_COMPAT_BETA;
+    game_modifiers.gameplay.global.all_items_cost_multiplier = 1;
+
+    entity buyer = spawn();
+    buyer.classname = "player";
+    buyer.health = 100;
+    buyer.points = 1000;
+    buyer.weapon = buyer.weapons[0].weapon_id = W_COLT;
+
+    entity wall = spawn();
+    wall.weapon = W_GEWEHR;
+    wall.cost = 600;
+    wall.touch = WallWeapon_TouchTrigger;
+    self = buyer;
+    Test_SimulateUse(wall);
+
+    Test_Assert(Weapon_PlayerHasWeapon(buyer, W_GEWEHR, false) && buyer.points == 400,
+        "A human wall purchase must award the weapon and deduct its price.");
+
+    remove(wall);
+    remove(buyer);
+    self = saved_self;
+    other = saved_other;
+    map_compatibility_mode = saved_compatibility;
+    game_modifiers.gameplay.global.all_items_cost_multiplier = saved_multiplier;
 };
 
 //

@@ -57,6 +57,11 @@ void() Waypoint_InitMode;
 void() EndGame_UpdateCameras;
 
 //called for each frame that QC runs
+#ifdef QUAKEC_BOT_SOAK
+float soak_swipes;
+void() BotSoak_Frame;
+#endif
+
 void() StartFrame =
 {
 	EndGame_UpdateCameras();
@@ -68,6 +73,12 @@ void() StartFrame =
 	if (pathfind_test_running || waypoint_mode)
 		return;
 
+	if (bot_count) {
+		BotChat_Frame();
+		if (!in_endgame_sequence)
+			Bot_StartFrame();
+	}
+
 	Lure_UpdateTargets();
 
 	// Start completely blacked out
@@ -77,6 +88,9 @@ void() StartFrame =
 
 	if (roundinit) {
 		Round_Core();
+#ifdef QUAKEC_BOT_SOAK
+		BotSoak_Frame();
+#endif
 
 		if (!in_endgame_sequence && ai_delay_time < time) {
 			Do_Zombie_AI ();
@@ -122,6 +136,7 @@ void() StartFrame =
 			}
 			return;
 		} else if (time_before_gamestart < time) {
+			Bot_AddStartingSquad();
 			InitRounds();
 			nzp_screenflash(world, SCREENFLASH_COLOR_BLACK, 1, SCREENFLASH_FADE_OUT);
 
@@ -193,15 +208,9 @@ void() precaches =
 	precache_model ("models/weapons/knife/v_knife.mdl");
 	precache_model ("models/weapons/grenade/v_grenade.mdl");
 	precache_model ("models/weapons/grenade/g_grenade.mdl");
+	precache_model ("models/weapons/morphine/v_morphine.mdl");
 	precache_extra (W_BIATCH);
 	Equipment_SendNames();
-
-#ifdef FTE
-
-	// FTE only has co-op, so don't precache morphine elsewhere.
-	precache_model ("models/weapons/morphine/v_morphine.mdl");
-
-#endif // FTE
 
 	//
 	// Sounds
@@ -464,6 +473,8 @@ void() LinkZombiesHitbox =
 
 void() EndFrame =
 {
+	if (bot_count && !in_endgame_sequence && !pathfind_test_running && !waypoint_mode)
+		Bot_EndFrame();
 	Pathfind_TestFrame();
 	collision_update();
 

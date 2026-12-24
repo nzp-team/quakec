@@ -306,6 +306,9 @@ float   (entity child, entity parent, vector offset, vector min, vector max,
         float flags, float order)                                                               collision_attach    = #524;
 void    (entity child)                                                                          collision_detach    = #525;
 void    ()                                                                                      collision_update    = #526;
+entity  (string name)                                                                           addbotclient        = #527;
+void    (entity bot)                                                                            removebotclient     = #528;
+void    (entity bot, string text)                                                               botchat             = #529;
 float   (optional float timetype)                                                               gettime             = #519;
 float   (string text)                                                                           json_parse          = #600;
 float   (string path)                                                                           json_parse_file     = #601;
@@ -446,6 +449,7 @@ string  (string fmt, ...)                                                       
 #define     SVC_INVENTORY               63
 #define     SVC_PROGRESSLABEL           64
 #define     SVC_GAMEOVERCAMERA          65
+#define     SVC_PLAYERNOTICE            71
 
 // SVC_INVENTORY payload
 #define INVENTORY_MSG_LAYOUT         0

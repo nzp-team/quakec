@@ -26,7 +26,7 @@
 
 */
 void (float achievement_id, optional entity who) GiveAchievement;
-void(entity client) LastStand_Begin;
+void(entity client, optional float immediate) LastStand_Begin;
 void() Gamemode_GetUp;
 void(entity attacker, float death_style) Gamemode_DieHandler;
 float(float current_earned_score, float damage_style) Gamemode_ScoreForDamage;
@@ -130,8 +130,11 @@ void() startspectate =
 	self.downed = 0;
 	self.frame = 0;
 	
-	if (player_count > 1)
+	if (player_count > 1) {
+		Weapon_ClearInventory();
+		self.weapon = self.currentammo = self.currentmag = self.currentmag2 = 0;
 		SpectatorSpawn();
+	}
 }
 
 // searches for players that are alive given which clients have which playernumbers
@@ -216,6 +219,7 @@ void(entity attacker, float d_style) DieHandler =
     t = random();
 
     if (self.classname == "ai_zombie" || self.classname == "ai_dog") {
+        BotChat_LastKill(attacker, self);
         self.th_die();
     }
 
@@ -283,6 +287,16 @@ void(entity victim, entity attacker, float damage, float d_style) DamageHandler 
 	// don't do any attacking during nuke delay
 	if (d_style == DMG_TYPE_ZOMBIESWIPE && nuke_powerup_active > time)
 		return;
+
+#ifdef QUAKEC_BOT_SOAK
+	if (d_style == DMG_TYPE_ZOMBIESWIPE && victim.classname == "player") {
+		if (attacker.health > 0) {
+			soak_swipes++;
+			DamageHandler(attacker, victim, attacker.health, DMG_TYPE_OTHER);
+		}
+		return;
+	}
+#endif
 
 	entity old_self;
 	if (victim.classname == "ai_zombie" || victim.classname == "ai_dog") {

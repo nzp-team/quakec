@@ -27,6 +27,11 @@
 
 #define LASTSTAND_DEATH_TIMER       30
 
+float(entity rescuer) LastStand_ReviveDuration =
+{
+	return (rescuer.perks & P_REVIVE) ? 2 : 4;
+};
+
 void() W_TakeOut;
 void() Gamemode_LastStand;
 void(entity client) Cherry_Downed;
@@ -62,12 +67,7 @@ void() LastStand_SoloRevive =
 void(entity client) LastStand_InitiateSoloRevive =
 {
 
-#ifdef FTE
-
-	// FTE-Specific: Broadcast to the player they're reviving themselves.
-	FTE_BroadcastMessage(client, CSQC_BROADCAST_REVIVINGPLAYER, 3, client.playernum);
-
-#endif // FTE
+	Player_SendNotice(client, PLAYERNOTICE_REVIVING, 3, client.netname);
 
     // Create a new entity to "watch" and be the revivee.
     entity watcher = spawn();
@@ -220,6 +220,7 @@ void(entity client) LastStand_AssignWeapon =
 //
 void(entity client) LastStand_KillPlayer =
 {
+	BotChat_BledOut(client);
 	Player_ClearMapControls(client);
     entity old_self = self;
     self = client;
@@ -291,17 +292,10 @@ void(entity client) LastStand_UnlinkRevivee =
 	// We're no longer being revived.
 	client.beingrevived = false;
 
-	// Remove our broadcast messages for visual feedback.
-#ifdef FTE
-
-	FTE_BroadcastMessage(client, CSQC_BROADCAST_NONE, 0, client.playernum);
-
-	if (client.firer != world)
-		FTE_BroadcastMessage(client.firer, CSQC_BROADCAST_NONE, 0, client.playernum);
-
-#endif // FTE
-
 	if (client.firer != world) {
+		Player_SendNotice(client, PLAYERNOTICE_CLEAR_REVIVE, 0, "");
+		Player_SendNotice(client.firer, PLAYERNOTICE_CLEAR_REVIVE, 0, "");
+
 		entity old_self = self;
 		self = client.firer;
 
@@ -311,11 +305,11 @@ void(entity client) LastStand_UnlinkRevivee =
 		// We should also reset their progress bar state.
 		Player_RemoveProgressBar(self);
 
+		self.firer = world;
 		self = old_self;
 	}
 
 	// We no longer have an active revivee.
-	client.firer.firer = world;
 	client.firer = world;
 
 	// Revert our revive indicator.
@@ -323,11 +317,11 @@ void(entity client) LastStand_UnlinkRevivee =
 };
 
 //
-// LastStand_LinkRevivee(downed_client, revivee)
+// LastStand_LinkRevivee(downed_client, revivee, revive_time)
 // Reviving has been initiated, link the two clients to
 // one another for state tracking.
 //
-void(entity downed_client, entity revivee) LastStand_LinkRevivee =
+void(entity downed_client, entity revivee, float revive_time) LastStand_LinkRevivee =
 {
 	// We are, in fact, being revived.
     downed_client.beingrevived = true;
@@ -344,15 +338,8 @@ void(entity downed_client, entity revivee) LastStand_LinkRevivee =
 	// Set our revive indicator to white.
 	ChangeReviveIconState(downed_client.playernum, 2);
 
-#ifdef FTE
-
-	// FTE-Specific: Broadcast to the downed player they're being revived.
-	FTE_BroadcastMessage(downed_client, CSQC_BROADCAST_BEINGREVIVED, 2, revivee.playernum);
-
-	// FTE-Specific: Broadcast to revivee that they are reviving the downed player.
-	FTE_BroadcastMessage(revivee, CSQC_BROADCAST_REVIVINGPLAYER, 2, downed_client.playernum);
-
-#endif // FTE
+	Player_SendNotice(downed_client, PLAYERNOTICE_BEING_REVIVED, revive_time, revivee.netname);
+	Player_SendNotice(revivee, PLAYERNOTICE_REVIVING, revive_time, downed_client.netname);
 
 	// Initiate an animation for morphine.
 	entity old_self = self;
@@ -396,19 +383,17 @@ void() LastStand_TouchReviveTrigger =
         if (Player_UseButtonPressed(other, self)) {
 			// Revive time should be significantly shorter with
 			// Quick Revive.
-			float revive_time = 4;
-			if (other.perks & P_REVIVE)
-				revive_time = 2;
+			float revive_time = LastStand_ReviveDuration(other);
 
 			// Link us together!
-			LastStand_LinkRevivee(self.owner, other);
+			LastStand_LinkRevivee(self.owner, other, revive_time);
 			other.fire_delay = other.fire_delay2 = other.reload_delay = other.reload_delay2 = other.knife_delay = time + revive_time; // FIXME
 
 			// Use ltime on the revive trigger to know when the revive is finished
 			self.ltime = time + revive_time;
 
 			// Display progress bar for the revivee.
-			Player_InitiateProgressBar(other, revive_time, "Reviving...");
+			Player_InitiateProgressBar(other, revive_time, "");
         }
         return;
     }
@@ -424,7 +409,8 @@ void() LastStand_TouchReviveTrigger =
 		// Reward the revivee with the points the downed client lost,
 		// and increment their revives stat.
 		Player_AddScore(other, self.owner.requirespower, false);
-		self.owner.revives++;
+		other.revives++;
+		BotChat_Revived(self.owner, other);
 
 		entity old_self = self;
 		self = self.owner;
@@ -467,12 +453,14 @@ void(entity client) LastStand_SpawnReviveTrigger =
 // state changes and decides what the game should
 // do next.
 //
-void(entity client) LastStand_Begin =
+void(entity client, optional float immediate) LastStand_Begin =
 {
 	Player_ClearMapControls(client);
     entity old_self = self;
     self = client;
 
+	if (client.firer && client.firer.downed && client.firer.firer == client)
+		LastStand_UnlinkRevivee(client.firer);
 	Craft_Stop();
 	DeathMachine_Stop();
 
@@ -508,6 +496,7 @@ void(entity client) LastStand_Begin =
 	// Reset state
 	self.velocity = self.zoom = 0;
 	self.downed = true;
+	BotChat_Downed(self);
 	self.dive_delay = 0;
 
     // End the game if no one else is alive.
@@ -518,12 +507,17 @@ void(entity client) LastStand_Begin =
 		return;
 	}
 
-#ifdef FTE
+	// An immediate bleed-out has no revive window or temporary weapon.
+	if (immediate) {
+		self.ach_tracker_npnp = 0;
+		LastStand_Penalize(self);
+		Gamemode_LastStand();
+		self = old_self;
+		return;
+	}
 
-	// FTE-Specific: Broadcast that the player has downed to everyone.
-	FTE_BroadcastMessage(world, CSQC_BROADCAST_PLAYERDOWNED, 3, self.playernum);
-
-#endif // FTE
+	if (player_count > 1)
+		Player_SendNotice(world, PLAYERNOTICE_DOWNED, 3, self.netname);
 
     self.health = 19; 
 

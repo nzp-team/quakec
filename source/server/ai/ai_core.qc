@@ -1411,10 +1411,17 @@ void() Zombie_AI = {
 	}
 }
 
+void() Zombie_ProcessRespawn;
 void() Hellhound_AI =
 {
 	if (self.is_attacking)
 		return;
+
+	if (self.respawn_timer < time) {
+		Zombie_ProcessRespawn();
+		if (self.health <= 0)
+			return;
+	}
 
 	Inside_Walk(0);
 }

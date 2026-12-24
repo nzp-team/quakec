@@ -31,9 +31,11 @@ float num_zones;
 // tested against values produced by ai_delay_time
 // to ensure we are running seperately from pathfinding
 float zone_timer_delay = 2.75;
-// zone_changed returns true if the current zone is different
-// from the previous zone
-float zone_changed;
+// Spawns are shared by the squad. Cache the union so a zone change
+// never disables another player's room or walks the spawn list per bot.
+float zone_active[MAX_ZONES];
+string zone_start_target;
+float zone_player_count;
 // the following store players current and previous zone
 .float current_zone;
 .float previous_zone;
@@ -64,126 +66,64 @@ float(float adj_zone, float match) Zoning_IsOpen =
 //
 float(entity players, float adj_zone) Zoning_CheckDoors =
 {
-    float can_spawn = 1;
-
-    // if either zone has no wayTargets, update zombie spawns
-    if (stored_zones[adj_zone].num_way_targets == 0 || stored_zones[players.current_zone].num_way_targets == 0) {
-        return 1;
-    }
-    // if a wayTarget exists, let's find a door
+    float current = players.current_zone;
+    float shared_door = false;
     for (float i = 0; i < stored_zones[adj_zone].num_way_targets; i++) {
-
-        for (float j = 0; j < stored_zones[players.current_zone].num_way_targets; j++) {
-            if (stored_zones[players.current_zone].way_target[i] == stored_zones[adj_zone].way_target[i]) {
-                if (stored_zones[adj_zone].way_target[j] != "") {
-                    can_spawn = Zoning_IsOpen(adj_zone, i);
-                    return can_spawn;
-                }
+        string link = stored_zones[adj_zone].way_target[i];
+        if (link == "")
+            continue;
+        for (float j = 0; j < stored_zones[current].num_way_targets; j++) {
+            if (stored_zones[current].way_target[j] == link) {
+                shared_door = true;
+                if (Zoning_IsOpen(adj_zone, i))
+                    return true;
             }
-            
-            // reversed to catch all cases
-            if (stored_zones[players.current_zone].way_target[j] == stored_zones[adj_zone].way_target[i]) {
-                if (stored_zones[adj_zone].way_target[j] != "") {
-                    can_spawn = Zoning_IsOpen(adj_zone, i);
-                    return can_spawn;
-                }
-            }
-            
         }
-
     }
-
-    return can_spawn;
+    return !shared_door;
 }
 
-//
-// Zoning_UpdateSpawns (players)
-// Decides which spawns should 
-// be activated or deactivated
-// based on the players current 
-// and adjacent zones
-//
-void(entity players) Zoning_UpdateSpawns =
+void(entity player) Zoning_MarkSpawns =
 {
-    entity zombie_spawns;
-
-    string active_spawn = "";
-    string inactive_spawn = "";
-
-    for (float w = 0; w < 2; w++) {
-        if (w == 0) {
-            // zombie spawns
-            active_spawn = "spawn_zombie";
-            inactive_spawn = "spawn_zombie_disabled";
-        } else {
-            // dog spawns
-            active_spawn = "spawn_dog";
-            inactive_spawn = "spawn_dog_disabled";
+    float current = player.current_zone;
+    zone_active[current] = true;
+    for (float i = 0; i < stored_zones[current].num_adj_zones; i++) {
+        float adjacent = stored_zones[current].adj_zone_id[i];
+        for (float j = 0; j < num_zones; j++) {
+            if (stored_zones[j].id == adjacent) {
+                if (!zone_active[j])
+                    zone_active[j] = Zoning_CheckDoors(player, j);
+                break;
+            }
         }
-        // first we need to check which active spawns
-        // need to be kept as active
-        zombie_spawns = find(world, classname, active_spawn);
-        while (zombie_spawns != world) {
+    }
+}
 
-            if(zombie_spawns.targetname == "") {
-                // this spawn doesn't have a target set
-                zombie_spawns.targetname = stored_zones[players.current_zone].targets;
-            }
+float(entity point) Zoning_SpawnActive =
+{
+    // Untagged spawns belong to the starting room. The first player
+    // to leave it may already be several rooms away on the next check.
+    string group = point.targetname;
+    if (group == "")
+        group = zone_start_target;
+    for (float i = 0; i < num_zones; i++) {
+        if (zone_active[i] && stored_zones[i].targets == group)
+            return true;
+    }
+    return false;
+}
 
-            // disable all active spawns first
-            zombie_spawns.classname = inactive_spawn;
-            
-            // re-enable spawns in players current zone
-            if (stored_zones[players.current_zone].targets == zombie_spawns.targetname) {
-                    // set these spawns back to active
-                    zombie_spawns.classname = active_spawn;
-            }
-
-            // do the same for adjacent zones
-            for (float i = 0; i < stored_zones[players.current_zone].num_adj_zones; i++) {
-                float adj_zone = stored_zones[players.current_zone].adj_zone_id[i];
-                for (float j = 0; j < num_zones; j++) {
-                    if (stored_zones[j].id == adj_zone) {
-                        // found adjacent zone
-                        if (zombie_spawns.targetname == stored_zones[j].targets) {
-                            // check if door has been opened or not
-                            if (Zoning_CheckDoors(players, j) == 1) {
-                                // don't disable these spawns either
-                                zombie_spawns.classname = active_spawn;
-                            }
-                        }
-                    }
-                }
-            }
-            zombie_spawns = find(zombie_spawns, classname, active_spawn);
-        }
-
-        // now we check to see if a deactivated 
-        // spawn needs to be reactivated or not
-        zombie_spawns = find(world, classname, inactive_spawn);
-        while (zombie_spawns != world) {
-
-            // re-enable zombie spawns that match zone target in current zone 
-            if (zombie_spawns.targetname == stored_zones[players.current_zone].targets) {
-                zombie_spawns.classname = active_spawn;
-            }
-
-            // re-enable zombie spawns that match adjacent zone targets
-            for (float k = 0; k < stored_zones[players.current_zone].num_adj_zones; k++) {
-                float adj_zone = stored_zones[players.current_zone].adj_zone_id[k];
-                for (float l = 0; l < num_zones; l++) {
-                    if (stored_zones[l].id == adj_zone) {
-                        // found adjacent zone                       
-                        if (zombie_spawns.targetname == stored_zones[l].targets) {
-                            if(Zoning_CheckDoors(players, l) == 1) {
-                                zombie_spawns.classname = active_spawn;
-                            }
-                        }
-                    }
-                }
-            }
-            zombie_spawns = find(zombie_spawns, classname, inactive_spawn);
-        }
+void(string active, string inactive) Zoning_UpdateSpawns =
+{
+    // Leave relay-disabled (spawn_*_in) entities under map control.
+    entity point = world;
+    while ((point = find(point, classname, active))) {
+        if (!Zoning_SpawnActive(point))
+            point.classname = inactive;
+    }
+    while ((point = find(point, classname, inactive))) {
+        if (Zoning_SpawnActive(point))
+            point.classname = active;
     }
 }
 
@@ -455,7 +395,8 @@ void(entity players) Zoning_SetFog =
             }
         }
     }
-    stuffcmd(players, strcat("fog ", fog_value));
+    if (!players.bot_slot)
+        stuffcmd(players, strcat("fog ", fog_value));
 }
 
 //
@@ -526,51 +467,48 @@ void(entity players) Zoning_PrintZones =
 //
 void(float force_update) Zoning_UpdateAllZones =
 {
-    // do we have a zone file?
-    if (!has_zone_file)         return;
-    // is it time to check active zones?
-    if (zone_timer > time)      return;
+    if (!has_zone_file || !num_zones || (!force_update && zone_timer > time))
+        return;
 
-    entity players;
-	players = find(world, classname, "player");
-
-    while(players != world) {
-        // get this players current zone stored in
-        // stored_zones[players.current_zone]
-        Zoning_GetCurrentZone(players); 
-
-        // zone hasn't changed
-        if (players.previous_zone == players.current_zone) {
-            zone_changed = 0;
+    float changed = force_update;
+    float count = 0;
+    entity player = world;
+    while ((player = find(player, classname, "player"))) {
+        if (player.is_spectator)
+            continue;
+        Zoning_GetCurrentZone(player);
+        if (!count && !zone_player_count)
+            zone_start_target = stored_zones[player.current_zone].targets;
+        count++;
+        if (!zone_player_count || force_update || player.previous_zone != player.current_zone) {
+            changed = true;
+            Zoning_SetFog(player);
         }
-
-        // if the zone has changed then we want
-        // to decide which spawns to keep active
-        // and also update the fog per player
-        if (zone_changed || force_update) {
-            Zoning_UpdateSpawns(players);
-            Zoning_SetFog(players);
-            // if the power was just turned on then 
-            // we need to update regardless of if you've 
-            // changed zones or not. also applies to doors being purchased
-            force_update = 0;
-        }
-
+        player.previous_zone = player.current_zone;
 #ifdef DEBUG
-        // debug information
-        Zoning_PrintZones (players);
+        Zoning_PrintZones(player);
 #endif // DEBUG
-
-        // set previous zone to current zone
-        players.previous_zone = players.current_zone;
-
-        zone_changed = 1;
-
-        // wait 2.75 seconds before checking again
-        zone_timer = zone_timer_delay + time;
-
-        players = find(players, classname, "player");
     }
+    zone_timer = time + zone_timer_delay;
+    if (!count || (!changed && count == zone_player_count))
+        return;
+    zone_player_count = count;
+
+    for (float i = 0; i < num_zones; i++)
+        zone_active[i] = false;
+    player = world;
+    while ((player = find(player, classname, "player"))) {
+        if (!player.is_spectator)
+            Zoning_MarkSpawns(player);
+    }
+    Zoning_UpdateSpawns("spawn_zombie", "spawn_zombie_disabled");
+    Zoning_UpdateSpawns("spawn_dog", "spawn_dog_disabled");
+
+    // The random spawn selector expects dense IDs on active spawns.
+    zombie_spawn_points = 0;
+    entity point = world;
+    while ((point = find(point, classname, "spawn_zombie")))
+        point.spawn_id = zombie_spawn_points++;
 }
 
 //

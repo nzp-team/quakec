@@ -37,14 +37,14 @@
 #define CSQC_PART_FIRE					4 	// Fire/flame effect.
 
 //
-// CSQC Broadcast Messages
+// Player notices
 //
-#define CSQC_BROADCAST_NONE					0 	// ""
-#define CSQC_BROADCAST_PLAYERDOWNED			1	// "$ needs to be revived"
-#define CSQC_BROADCAST_BEINGREVIVED			2	// "$ is reviving you"
-#define CSQC_BROADCAST_REVIVINGPLAYER		3	// "Reviving $"
-#define CSQC_BROADCAST_GUNGAMEADVANCEMENT	4 	// "$ ADVANCED!"
-#define CSQC_BROADCAST_GUNGAMEWINNER		5 	// "$ can Activate the Nuke!"
+#define PLAYERNOTICE_CLEAR_REVIVE       0
+#define PLAYERNOTICE_DOWNED             1
+#define PLAYERNOTICE_BEING_REVIVED      2
+#define PLAYERNOTICE_REVIVING           3
+#define PLAYERNOTICE_GUNGAME_ADVANCE    4
+#define PLAYERNOTICE_GUNGAME_WIN        5
 
 //
 // CSQC Event Types
@@ -62,10 +62,6 @@
 											// %b = bound use button, %s = useprint touch text
 
 #define CSQC_EVENT_ROUNDCHANGE			12	// <byte> round
-
-#define CSQC_EVENT_BROADCASTMESSAGE		13	// <byte> broadcast_message_type
-											// <byte> broadcast_time
-											// <byte> player_number
 
 #define CSQC_EVENT_POWERUPTOAST			14	// <string> powerup_toast
 

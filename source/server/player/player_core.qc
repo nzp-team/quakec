@@ -443,6 +443,8 @@ void(entity who, float duration, string label) Player_InitiateProgressBar =
 	who.progress_bar_start = time;
 	who.progress_bar_percent = 0;
 	who.progress_bar = 1;
+	if (who.bot_slot)
+		return;
 	msg_entity = who;
 	WriteByte(MSG_ONE, SVC_PROGRESSLABEL);
 	WriteString(MSG_ONE, label);
@@ -482,6 +484,8 @@ void() Player_UpdateProgressBar =
 .float last_looked_time;
 void(entity who, entity active_ent, float useprint_index, float cost) Player_UseprintWithWait =
 {
+	if (who.bot_slot)
+		return;
 	// Small delay before we can interact with a new entity to
 	// mitigate overlapping bboxes causing problems.
 	if (who.last_looked_time >= time && active_ent != who.last_looked_ent)
@@ -503,6 +507,10 @@ void(entity who, entity active_ent, float useprint_index, float cost) Player_Use
 //
 float(entity who, entity active_ent) Player_UseButtonPressed =
 {
+	// Bot use is addressed to one trigger, even when several overlap.
+	if (who.bot_slot)
+		return who.button7 && who.last_looked_ent == active_ent;
+
 #ifdef QUAKEC_TEST
 
 	if (who.button7)
@@ -735,11 +743,64 @@ void(float override) JumpCheck =
 
 void() EndGame_UpdateClient;
 
+.entity spectator_target;
+.float spectator_buttons;
+.float watched_until;
+
+float(entity player) Spectator_CanWatch =
+{
+	return player.classname == "player" && !player.is_spectator && !player.downed && player.health > 0;
+};
+
+//
+// Spectator_Cycle(reverse)
+// Walk the client slots in scoreboard order, wrapping at either end.
+//
+entity(float reverse) Spectator_Cycle =
+{
+	entity current = self.spectator_target;
+	entity player = world, first = world, next = world;
+	while ((player = find(player, classname, "player"))) {
+		if (!Spectator_CanWatch(player) || player == self)
+			continue;
+		if (!first || reverse)
+			first = player;
+		if (reverse) {
+			if (etof(player) < etof(current))
+				next = player;
+		} else if (etof(player) > etof(current))
+			return player;
+	}
+	return next ? next : first;
+};
+
+void() Spectator_Think =
+{
+	float buttons = (self.button0 ? 1 : 0) | (self.button8 ? 2 : 0);
+	float pressed = buttons & ~self.spectator_buttons;
+	self.spectator_buttons = buttons;
+	if (pressed || !Spectator_CanWatch(self.spectator_target))
+		self.spectator_target = Spectator_Cycle(pressed == 2);
+
+	entity target = self.spectator_target;
+	if (!target)
+		return;
+	target.watched_until = time + 0.25;
+	if (self.origin != target.origin)
+		setorigin(self, target.origin);
+};
+
 void() PlayerPreThink =
 {
 	if (in_endgame_sequence) {
+		self.spectator_target = world;
 		if (self.classname == "player" || self.is_spectator)
 			EndGame_UpdateClient();
+		return;
+	}
+
+	if (self.is_spectator) {
+		Spectator_Think();
 		return;
 	}
 
@@ -807,13 +868,6 @@ void() PlayerPreThink =
 		if (!self.isBuying)
 			self.maxspeed *= GetWeaponWalkSpeed(self.perks, self.weapon);
 	}
-	if (self.is_spectator)
-	{
-		self.equipment_action.item_id = self.equipment_action.state = 0;
-		Equipment_UpdateHUD();
-		self.movetype = MOVETYPE_NOCLIP;
-		return;
-	}
 	Player_ApplyMapControls();
 	
 	if (waypoint_mode) {
@@ -856,13 +910,15 @@ void() PlayerPreThink =
 	}
 };
 
-float player_trace_time;
+.float player_trace_time;
 void() PU_UpdateHUD;
 
 void() PlayerPostThink =
 {
-	Inventory_SendUpdates();
-	PU_UpdateHUD();
+	if (!self.bot_slot)
+		Inventory_SendUpdates();
+	if (!self.bot_slot || self.watched_until > time)
+		PU_UpdateHUD();
 
 	if (in_endgame_sequence)
 		return;
@@ -884,8 +940,11 @@ void() PlayerPostThink =
 
 #endif // FTE
 
-	if(self.is_spectator)
+	if (self.is_spectator) {
+		// The last human may be watching a squad of bots.
+		Zoning_UpdateAllZones(false);
 		return;
+	}
 
 	//landsound
 	if((self.oldvelocity_z < -212) && (self.flags & FL_ONGROUND))
@@ -1017,7 +1076,7 @@ void() PlayerPostThink =
 	// in front of the player.
 	// Also don't do it every frame because that's really tough
 	// on perf.
-	if (player_trace_time < time) {
+	if ((!self.bot_slot || self.watched_until > time) && self.player_trace_time <= time) {
 		vector source;
 
 		makevectors (self.v_angle);
@@ -1039,7 +1098,8 @@ void() PlayerPostThink =
 
 
 		// use .head here to avoid expanding ent struct
-		self.head = trace_ent;
+		if (!self.bot_slot)
+			self.head = trace_ent;
 
 		// check whether we're looking at an entity separately to communicate
 		// with the client more reasonably
@@ -1050,13 +1110,17 @@ void() PlayerPostThink =
 		else
 			self.facingenemy = false;
 
-		player_trace_time = time + 0.05;
+		self.player_trace_time = time + 0.05;
 	}
 
 	Gamemode_PlayerPostThink();
+	if (self.bot_slot && self.watched_until <= time)
+		return;
 	if (WepDef_WeaponSecondaryModelIsAttachment(self.weapon))
 		self.weapon2frame = self.weaponframe;
 	Equipment_UpdateHUD();
+	if (self.bot_slot)
+		return;
 
 	// check if we need to update zones
 	Zoning_UpdateAllZones(false);
@@ -1099,16 +1163,19 @@ void() Player_PickSpawnPoint =
 #ifndef FTE
 
 	// Eliminate random spawn points during automated testing.
-	if (cvar("sys_testmode") != 0) {
+	if (!self.bot_slot && cvar("sys_testmode") != 0) {
 		spawn_point = find(world, classname, SPAWN_1_CLASS);
 		found_viable_spawn = true;
 	}
 
 #endif // FTE
 
-	// Assign a location
+	// A bot can join with every start occupied. Never spin the server
+	// looking for an empty one. Try the four starts in cyclic order.
+	float attempts = 0;
+	float first = self.playernum - 1;
 	while(!found_viable_spawn) {
-		float index = random();
+		float index = self.bot_slot ? ((first + attempts++) & 3) * 0.25 : random();
 
 		// assign one of the spawnpoints
 		if (self.playernum < 5) {
@@ -1144,7 +1211,7 @@ void() Player_PickSpawnPoint =
 		}
 
 		// no player in the way, this spawn is good.
-		if (found_player_here == false)
+		if (!found_player_here || attempts >= 4)
 			found_viable_spawn = true;
 	}
 
@@ -1166,16 +1233,18 @@ void() Player_PickSpawnPoint =
 };
 
 void() SpectatorSpawn;
-void() PlayerSpawn =
+void(optional float spawn_round) PlayerSpawn =
 {	
 	Player_ClearMapControls(self);
 	entity spawnpoint = world;
-	local_client = self;
+	if (!self.bot_slot)
+		local_client = self;
 
+	self.spectator_target = world;
 	self.is_spectator = false;
 	self.classname = "player";
 	self.solid = SOLID_BBOX;
-	self.flags = FL_CLIENT;
+	self.flags = self.bot_slot ? 0 : FL_CLIENT;
 	self.last_looked_time = 0;
 
 	self.onfire = false;
@@ -1218,7 +1287,7 @@ void() PlayerSpawn =
 			}
 		}
 
-		// All four slots are occupied.
+		// All client slots are occupied.
 		if (!self.playernum) {
 			SpectatorSpawn();
 			return;
@@ -1245,17 +1314,12 @@ void() PlayerSpawn =
 	self.oldz = self.origin_z;
 	Equipment_Reset();
 
-	// Assign the Player starting points.
-	if (rounds > 6) {
-		// If we're higher than round 6(?), we start the player with
-		// more points than we would otherwise.
-		if (self.points < PLAYER_STARTPOINTS_LATE)
-			Player_AddScore(self, PLAYER_STARTPOINTS_LATE - self.points, false);
-	} else {
-		// Rounds 1-5(?), normal starting point amount.
-		if (self.points < PLAYER_STARTPOINTS_NORMAL)
-			Player_AddScore(self, PLAYER_STARTPOINTS_NORMAL - self.points, false);
-	}
+	if (spawn_round == 0)
+		spawn_round = rounds;
+
+	float starting_points = spawn_round >= 7 ? PLAYER_STARTPOINTS_LATE : PLAYER_STARTPOINTS_NORMAL;
+	if (self.points < starting_points)
+		Player_AddScore(self, starting_points - self.points, false);
 
 	self.weaponmodel = GetWeaponModel(self.weapon, 0);// Give weapon model
 	self.weapon2model = GetWeapon2Model(self.weapon, self.has_bowie_knife);
@@ -1298,6 +1362,8 @@ void() PlayerSpawn =
 		nzp_setplayername(self, self.name);
 
 	Gamemode_PlayerSpawn();
+	if (self.bot_slot)
+		Bot_OnSpawn();
 	nzp_setroundcolor(game_modifiers.interface.rounds.color);
 };
 
@@ -1305,18 +1371,23 @@ void() SpectatorSpawn =
 {
 	Player_ClearMapControls(self);
 	entity spawnpoint = find(world, classname, "info_player_1_spawn");
-	local_client = self;
+	if (!self.bot_slot)
+		local_client = self;
 
 	self.is_spectator = true;
+	self.spectator_target = world;
+	self.spectator_buttons = 3;
+	self.equipment_action.item_id = self.equipment_action.state = 0;
 	self.classname = "spectator";
 	self.solid = SOLID_NOT;
-	self.flags = FL_CLIENT;
+	self.flags = self.bot_slot ? 0 : FL_CLIENT;
 
 	self.onfire = false;
 	self.fire_timeout = 0;
 
 	setmodel(self, "models/sprites/null.spr");
-	self.movetype = MOVETYPE_NOCLIP;
+	self.movetype = MOVETYPE_NONE;
+	self.velocity = '0 0 0';
 	self.max_health = self.health = 100;
 	
 	self.fixangle = true;
@@ -1338,9 +1409,22 @@ void() SpectatorSpawn =
 #endif // FTE
 
 	setorigin(self, spawnpoint.origin + '0 0 20');
+	if (!self.bot_slot)
+		Spectator_Think();
 };
 
-//called when a client loads a map
+void() Player_JoinMatch =
+{
+	PlayerSpawn();
+
+	// BO2 starts players with 500 points per selected round.
+	// Apply this only on joining, leaving respawn points unchanged.
+	float starting_points = PLAYER_STARTPOINTS_NORMAL * clamp(cvar("sv_startround"), 1, 50);
+	if (self.points < starting_points)
+		Player_AddScore(self, starting_points - self.points, false);
+};
+
+// Called when a client loads a map.
 float spawns_initialized;
 void() PutClientInServer =
 {
@@ -1365,23 +1449,12 @@ void() PutClientInServer =
 		bprint(PRINT_HIGH, " has joined the game.\n");
 	}
 	
-	if (in_endgame_sequence) {
+	if (!in_endgame_sequence && (spawn_time > time || !rounds))
+		Player_JoinMatch();
+	else
 		SpectatorSpawn();
-	} else if (spawn_time > time || !rounds) {
-		PlayerSpawn();
-
-		// BO2 starts players with 500 points per selected round.
-		// Apply this only on joining, leaving respawn points unchanged.
-		float starting_points = PLAYER_STARTPOINTS_NORMAL * clamp(cvar("sv_startround"), 1, 50);
-		if (self.points < starting_points)
-			Player_AddScore(self, starting_points - self.points, false);
-	}
 
 #ifdef FTE
-
-	else 
-		SpectatorSpawn();
-
 	// Force the client to always be networked to other clients, even when
 	// outside of the same PVS.
 	self.pvsflags |= PVSF_IGNOREPVS;
@@ -1418,6 +1491,7 @@ void(entity client) Player_CleanupReviveOnDisconnect =
 //called when client disconnects from the server
 void() ClientDisconnect =
 {
+	BotChat_Left(self);
 	bprint(PRINT_HIGH, self.netname);
 	bprint(PRINT_HIGH, " has left the game.\n");
 	player_count--;
@@ -1432,6 +1506,7 @@ void() ClientDisconnect =
 	self.solid = SOLID_NOT;
 	self.nextthink = -1;
 	self.playernum = 0;
+	self.spectator_target = world;
 	self.is_spectator = false;
 	setmodel(self, "models/sprites/null.spr");
 

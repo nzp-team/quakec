@@ -335,7 +335,7 @@ void(entity ent) Dog_Death_Cleanup = {
 void() Dog_Death = {
 	Dog_Death_Cleanup(self);
 	
-	if(rounds == dogRound && Remaining_Zombies == 0) {
+	if (!self.outside && rounds == dogRound && Remaining_Zombies == 0) {
 		Spawn_Powerup(self.origin, PU_MAXAMMO);
 	}
 
@@ -513,6 +513,9 @@ void(entity where) spawn_a_dogB =
 	SetZombieWalk(sdog);
 	
 	sdog.reload_delay = 30 + time;//save  floats, equals respawn time.
+	sdog.new_ofs = sdog.origin;
+	sdog.respawn_iterator = 0;
+	sdog.respawn_timer = time + 3;
 	local entity old_self;
 	old_self = self;
 	self = sdog;

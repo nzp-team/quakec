@@ -298,7 +298,7 @@ void(float part, entity player) Inventory_Popup =
 			continue;
 		entity client = world;
 		while ((client = find(client, classname, "player"))) {
-			if (client != player && !inventory_layers[l].team_popup)
+			if (client.bot_slot || (client != player && !inventory_layers[l].team_popup))
 				continue;
 			msg_entity = client;
 			WriteByte(MSG_ONE, SVC_INVENTORY);

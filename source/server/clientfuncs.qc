@@ -185,30 +185,18 @@ void(float index) DisableReviveIcon =
 void(entity who, float weapon) CL_SendWeaponFire =
 {
 	float recoil_return_time = getWeaponRecoilReturn(weapon);
+	self.recoil_delay = 60/recoil_return_time + time;
+	if (who.bot_slot)
+		return;
 	vector weapon_recoil = GetWeaponRecoil(weapon);
 
 	msg_entity = who;
-
-#ifdef FTE
-
-	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-	WriteByte(MSG_MULTICAST, EVENT_WEAPONRECOIL);
-	WriteCoord (MSG_MULTICAST, weapon_recoil_x);
-	WriteCoord (MSG_MULTICAST, weapon_recoil_y);
-	WriteCoord (MSG_MULTICAST, weapon_recoil_z);
-	multicast('0 0 0', MULTICAST_ONE);
-
-#else
 
 	WriteByte(MSG_ONE, SVC_WEAPONFIRE);
 	WriteLong(MSG_ONE, recoil_return_time); // FIXME: A long for this is overkill.
 	WriteCoord(MSG_ONE, weapon_recoil_x);
 	WriteCoord(MSG_ONE, weapon_recoil_y);
 	WriteCoord(MSG_ONE, weapon_recoil_z);
-
-#endif // FTE
-
-	self.recoil_delay = 60/recoil_return_time + time;
 }
 
 //
@@ -218,6 +206,8 @@ void(entity who, float weapon) CL_SendWeaponFire =
 //
 void(entity who, float death_marker) nzp_hitmarker =
 {
+	if (who.bot_slot)
+		return;
 
 #ifdef FTE
 		
@@ -233,29 +223,28 @@ void(entity who, float death_marker) nzp_hitmarker =
 
 };
 
-#ifdef FTE
-
 //
-// FTE_BroadcastMessage(target, broadcast_type, broadcast_type, player_id)
-// Sends a CSQC Event to display text on the screen for the
-// desired clients. Use 'world' to send to everyone.
-// -- RELIABLE --
+// Player_SendNotice(target, type, duration, name)
+// Sends a reliable HUD notice to one client or everyone.
 //
-void(entity target, float broadcast_type, float broadcast_time, float player_id) FTE_BroadcastMessage =
+void(entity target, float type, float duration, string name) Player_SendNotice =
 {
-	WriteByte(MSG_MULTICAST, SVC_CGAMEPACKET);
-	WriteByte(MSG_MULTICAST, CSQC_EVENT_BROADCASTMESSAGE);
-	WriteByte(MSG_MULTICAST, broadcast_type);
-	WriteByte(MSG_MULTICAST, broadcast_time);
-	WriteByte(MSG_MULTICAST, player_id);
+	float destination = MSG_ALL;
 
 	if (target != world) {
+		if (target.bot_slot || !(target.flags & FL_CLIENT))
+			return;
+		destination = MSG_ONE;
 		msg_entity = target;
-		multicast('0 0 0', MULTICAST_ONE_R);
-	} else {
-		multicast('0 0 0', MULTICAST_ALL_R);
 	}
+
+	WriteByte(destination, SVC_PLAYERNOTICE);
+	WriteByte(destination, type);
+	WriteByte(destination, duration);
+	WriteString(destination, name);
 };
+
+#ifdef FTE
 
 //
 // nzp_screenflash(target, color, duration, type)

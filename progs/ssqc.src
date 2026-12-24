@@ -61,6 +61,7 @@
 defs/standard.qc
 shared_defs.qc
 defs/custom.qc
+ai/bots/bot_defs.qc
 useprints.qc
 json.qc
 map_rotation.qc
@@ -77,7 +78,6 @@ main.qc
 plugins/plugin_mapvote.qc
 plugins/plugin_core.qc
 utilities/weapon_utilities.qc
-utilities/command_parser.qc
 player/player_core.qc
 damage.qc
 player/game_over.qc
@@ -134,6 +134,11 @@ gamemodes/wild_west.qc
 gamemodes/sticks_and_stones.qc
 gamemodes/festive.qc
 gamemodes/core.qc
+ai/bots/bot_core.qc
+#ifdef QUAKEC_BOT_SOAK
+tests/bot_soak.qc
+#endif
+utilities/command_parser.qc
 tests/test_pathfind.qc
 #ifdef QUAKEC_TEST
 tests/test_math.qc
@@ -160,6 +165,10 @@ tests/test_useprints.qc
 tests/test_trigger_push.qc
 tests/test_player_controls.qc
 tests/test_equipment.qc
+tests/test_chat.qc
+tests/test_bots.qc
+tests/test_bot_regressions.qc
+tests/test_bot_loadout.qc
 tests/test_list.qc
 tests/test_module.qc
 #endif

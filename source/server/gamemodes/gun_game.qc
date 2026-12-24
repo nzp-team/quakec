@@ -217,12 +217,9 @@ void() Gamemode_GunGame_PlayerPostThink =
 
 void(entity who) Gamemode_GunGame_AdvertiseAdvancement =
 {
-#ifdef FTE
-	FTE_BroadcastMessage(world, CSQC_BROADCAST_GUNGAMEADVANCEMENT, 2, who.playernum);
-#else
+    Player_SendNotice(world, PLAYERNOTICE_GUNGAME_ADVANCE, 2, who.netname);
     bprint(PRINT_HIGH, who.netname);
     bprint(PRINT_HIGH, " reached a new tier!\n");
-#endif // FTE
 
     Sound_PlaySound(world, game_modifiers.gameplay.powerups.sounds.pick_up, SOUND_TYPE_ENV_OBJECT, SOUND_PRIORITY_PLAYALWAYS);
 }
@@ -346,12 +343,9 @@ void(float score_earned) Gamemode_GunGame_PlayerAddScore =
 
             Gamemode_GunGame_Announce(self, GUNGAME_ANNOUNCE_END);
 
-        #ifdef FTE
-            FTE_BroadcastMessage(world, CSQC_BROADCAST_GUNGAMEWINNER, 2, self.playernum);
-        #else
+            Player_SendNotice(world, PLAYERNOTICE_GUNGAME_WIN, 2, self.netname);
             bprint(PRINT_HIGH, self.netname);
             bprint(PRINT_HIGH, " can Activate the Nuke!\n");
-        #endif // FTE
 
             Gamemode_GunGame_SpawnNuke();
         } 

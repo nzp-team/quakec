@@ -47,7 +47,7 @@ void(entity person) W_HideCrosshair =
 #ifdef QUAKEC_TEST
 	return;
 #else
-	if (person == world)
+	if (person == world || person.bot_slot)
 		return;
 
 	stuffcmd(person, "crosshair 0\n");
@@ -66,7 +66,7 @@ void(entity person) W_ShowCrosshair =
 #ifdef QUAKEC_TEST
 	return;
 #else
-	if (person == world)
+	if (person == world || person.bot_slot)
 		return;
 
 	if (person.equipment_action.item_id == EQUIPMENT_BETTY) {
@@ -442,9 +442,38 @@ void(float side) W_AdvanceAnim =
 	Set_W_Frame (startframe, endframe, delay, reloadcancelframe, RELOAD, W_Give_Ammo, modelname, false, side, false);
 }
 
+//
+// WeaponCore_ChangingClip()
+// The first stage must finish before the ammo callback can run.
+//
+float() WeaponCore_ChangingClip =
+{
+	return self.weapon_anim_type == RELOAD && self.animend == W_AdvanceAnim;
+};
+
+//
+// WeaponCore_ReloadTime(weapon, magazine)
+// A two-stage reload removes the old clip before loading the new one.
+//
+float(float weapon, float magazine) WeaponCore_ReloadTime =
+{
+	float duration = getWeaponDelay(weapon, RELOAD);
+	if (GetFrame(weapon, RELOAD_EMPTY_START))
+		duration += getWeaponDelay(weapon, magazine ? RELOAD_PAR : RELOAD_EMP);
+
+	if (self.perks & P_SPEED)
+		duration /= game_modifiers.gameplay.perksacola.perk_speedcola_reload_speed_multiplier;
+	return duration;
+};
+
 void(float side) W_Reload =
 {
-	if (self.weapon == W_DEATH || self.zoom == 2 || self.weapon_burst_count > 0 || self.isBuying)
+	// Frame updates can lag behind reload_delay. Let the first stage
+	// reach W_AdvanceAnim before accepting another reload request.
+	if (WeaponCore_ChangingClip())
+		return;
+
+	if (WepDef_IsTemporary(self.weapon) || self.zoom == 2 || self.weapon_burst_count > 0 || self.isBuying)
 		return;
 
 	SetUpdate(self, UT_HUD, 7, 0, 0);
@@ -578,6 +607,18 @@ void(float side) W_Reload =
 	}
 };
 
+// Delay after firing, in addition to the shot animation. Keep bot
+// weapon comparisons in sync with what the player actually waits for.
+float(float weapon) WeaponCore_RechamberDelay =
+{
+	if (weapon == W_TRENCH || weapon == W_GUT)
+		return 0.9;
+	if (weapon == W_KAR || weapon == W_ARMAGEDDON || weapon == W_KAR_SCOPE ||
+		weapon == W_HEADCRACKER || weapon == W_SPRING || weapon == W_PULVERIZER)
+		return 1.2;
+	return 0;
+};
+
 void () W_LoadAmmoDone =
 {
 	self.weapons[0].weapon_need_load = false;
@@ -599,24 +640,21 @@ void () W_LoadAmmo =
 	startframe = GetFrame(self.weapon,RELOAD_START);
 	endframe = GetFrame(self.weapon,RELOAD_END);
 	reloadcancelframe = GetFrame(self.weapon,RELOAD_CANCEL);
-	delay = getWeaponDelay(self.weapon,RELOAD);
-	void(optional float t) endanimfunc = SUB_Null;
+	delay = WeaponCore_RechamberDelay(self.weapon);
+	if (!delay)
+		delay = getWeaponDelay(self.weapon, RELOAD);
 
 	if (self.weapon == W_TRENCH || self.weapon == W_GUT)
 	{
 		startframe = 4;
 		endframe = 14;
 		reloadcancelframe = 12;
-		delay = 0.9;
-		endanimfunc = W_LoadAmmoDone;
 	}
 	else if (self.weapon == W_KAR || self.weapon == W_ARMAGEDDON || self.weapon == W_KAR_SCOPE || self.weapon == W_HEADCRACKER || self.weapon == W_SPRING || self.weapon == W_PULVERIZER)
 	{
 		startframe = 4;
 		endframe = 13;
 		reloadcancelframe = 9;
-		delay = 1.2;
-		endanimfunc = W_LoadAmmoDone;
 	}	
 
 	if (delay) {
@@ -960,6 +998,9 @@ void(float damage, vector dir, vector org, vector plane, entity hit_ent, float s
 	
 };
 
+#define WEAPON_TRACE_LENGTH 2048
+#define WEAPON_TRACE_SPREAD_SCALE 10
+
 void (float shotcount, float sprd, float Damage, float side) FireTrace =
 {
 	float count, r, ru, penetration_times, do_break;
@@ -973,18 +1014,25 @@ void (float shotcount, float sprd, float Damage, float side) FireTrace =
 	src = self.origin + self.view_ofs;
 	
 	CL_SendWeaponFire(self, self.weapon);
+	float use_bot_aim = Bot_PrecisionAim(self);
 
 	while (count < shotcount)
 	{
-		dir = aim (self,0);
-		r = random() * sprd*10;
+		// Bots already aim at a traced point on their chosen target.
+		// Vril's player aim assist can redirect that shot to an entity
+		// origin before spread is applied.
+		if (use_bot_aim)
+			dir = v_forward;
+		else
+			dir = aim(self, 0);
+		r = random() * sprd * WEAPON_TRACE_SPREAD_SCALE;
 		if (random() < 0.5)
 			r = r*-1;
-		ru = random() * sprd*10;
+		ru = random() * sprd * WEAPON_TRACE_SPREAD_SCALE;
 		if (random() < 0.5)
 			ru = ru*-1;
 
-		dir = dir*2048;
+		dir = dir * WEAPON_TRACE_LENGTH;
 		dir = dir + v_right*r + v_up*ru;
 		if (self.weapon == W_DEATH) dir *= 2;
 		trace_start_org = src;
@@ -1048,6 +1096,18 @@ void(float side) W_Fire_Burst =
     W_Fire(side);
     self.weapon_burst_override = false;
 }
+
+float(float weapon, float spread, float zoom) WeaponCore_AdjustTraceSpread =
+{
+	if (self.perks & P_DEAD)
+		spread *= game_modifiers.gameplay.perksacola.perk_deadshot_weapon_spread_reduction_multiplier;
+
+	if (zoom == 1 && W_SpreadAffectedByADS(weapon))
+		return spread * 0.02;
+	if (zoom == 2)
+		return W_HighPrecisionWhenADS(weapon) ? 0 : spread * 0.15;
+	return spread;
+};
 
 void(float side) W_Fire =
 {
@@ -1148,20 +1208,7 @@ void(float side) W_Fire =
 	if (self.perks & P_DOUBLE && self.has_doubletap_damage_buff)
 		shotcount *= 2;
 
-	spread = WepDef_WeaponSpread(self.weapon, self.stance);
-
-	if (self.perks & P_DEAD) {
-		spread *= game_modifiers.gameplay.perksacola.perk_deadshot_weapon_spread_reduction_multiplier;
-	}
-
-	if (self.zoom == 1 && W_SpreadAffectedByADS(self.weapon)) {
-		spread *= 0.02;
-	} else if (self.zoom == 2) {
-		if (W_HighPrecisionWhenADS(self.weapon))
-			spread = 0;
-		else
-			spread *= 0.15;
-	}
+	spread = WeaponCore_AdjustTraceSpread(self.weapon, WepDef_WeaponSpread(self.weapon, self.stance), self.zoom);
 
 	// Check if weapon is semi-automatic and if it is, if it's ready to be fired.
 	// Only enforce the semi-auto lock on initial trigger pulls, not during burst
@@ -1811,8 +1858,8 @@ void() WeaponCore_UpdateViewModels =
 	// If the weapon has a "Hold Fire" frame (e.g., M2 Flamethrower)
 	// And it's actively firing, we shouldn't force an update.
 	float hold_fire_frame = GetFrame(self.weapon, FIRE_HOLD); // Avoid iterating through long switch twice.
-	if (self.weaponmodel == GetWeaponModel(self.weapon, false) && 
-	hold_fire_frame != 0 && self.weaponframe == hold_fire_frame)
+	if (hold_fire_frame && self.weaponframe == hold_fire_frame &&
+		self.weaponmodel == GetWeaponModel(self.weapon, false))
 		return;
 
 	// Checks passed -- update view model animations.

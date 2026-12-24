@@ -26,6 +26,7 @@
 */
 
 #define ZOMBIE_DAMAGE_THROUGH_WINDOW 		60
+#define ZOMBIE_WINDOW_SWIPE_RADIUS		70
 
 float(float current_health, float current_round) Gamemode_GetZombieHealthForRound;
 
@@ -790,7 +791,7 @@ void() zombie_attack_through_window =
 	Zombie_SwipeAdvance();
 	Zombie_PlaySoundType(ZOMBIE_SOUND_TYPE_MELEE);
 	local entity who;
-	who = findradius(self.origin, 70);
+	who = findradius(self.origin, ZOMBIE_WINDOW_SWIPE_RADIUS);
 	while(who)
 	{
 		if(who.classname == "player")
@@ -1021,7 +1022,7 @@ void() zombie_attack =
 				local entity who;
 				local float found;
 				found = 0;
-				who = findradius(self.origin, 70);
+				who = findradius(self.origin, ZOMBIE_WINDOW_SWIPE_RADIUS);
 				while (who != world && found == false)
 				{
 					if(who.classname == "player")
