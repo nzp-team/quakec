@@ -44,11 +44,23 @@ float fizz_limit_prompt;
 .float fizz_spin_sound;
 .float fizz_vortex_sound;
 
+float(entity machine, entity player) Fizz_AvailablePerks =
+{
+	float available = machine.fizz_perks & ~player.perks;
+	if (cvar("sv_difficulty") == 3) {
+		available &= ~P_JUG;
+		if (player_count == 1)
+			available &= ~P_REVIVE;
+	}
+	return available;
+};
+
 float(float mask) Fizz_RandomPerk =
 {
 	float count = 0;
 	float selected = 0;
-	for (float perk = P_JUG; perk <= P_CHERRY; perk *= 2) {
+	for (float i = 0; i < perk_bottles.length; i++) {
+		float perk = perk_bottles[i].perk;
 		if (mask & perk) {
 			count++;
 			if (random() * count < 1)
@@ -342,12 +354,7 @@ void() Fizz_Touch =
 		return;
 	}
 
-	float available = self.fizz_perks & ~player.perks;
-	if (cvar("sv_difficulty") == 3) {
-		available &= ~P_JUG;
-		if (player_count == 1)
-			available &= ~P_REVIVE;
-	}
+	float available = Fizz_AvailablePerks(self, player);
 	if (!can_buy) {
 		Player_UseprintWithWait(player, self, fizz_limit_prompt, 0);
 		return;

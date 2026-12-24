@@ -1,5 +1,5 @@
 /*
-	server/tests/test_main.qc
+	server/tests/test_module.qc
 
 	Test running and validation infrastructure for QuakeC unit tests.
 
@@ -112,7 +112,8 @@ void(void() test_func, string test_name) Test_Run =
 
 void() Test_PrintSummary =
 {
-	if (test_pending) return;
+	if (test_pending)
+		return;
 	print("====================== TEST SUMMARY ======================\n");
 	print(sprintf("* Passed: %d\n* Failed: %d\n* Skipped: %d\n* Total Ran: %d\n", total_tests_passed, total_tests_failed, total_tests_skipped, total_tests_ran));
 	print(sprintf("* %d%% Passing Grade\n", (total_tests_passed/total_tests_ran) * 100));
@@ -124,9 +125,17 @@ void() Test_PrintSummary =
 void() AttachmentTest_CompleteDeferred =
 {
 	print(sprintf("[INFO]: Completing test [%s]..", self.message));
-	if (test_failed_an_assert) { total_tests_failed++; print(sprintf("FAIL!\n%s", failed_message_buffer)); }
-	else { total_tests_passed++; print("PASS!\n"); }
-	test_failed_an_assert = false; failed_message_buffer = ""; test_pending--;
+	if (test_failed_an_assert) {
+		total_tests_failed++;
+		print(sprintf("FAIL!\n%s", failed_message_buffer));
+	} else {
+		total_tests_passed++;
+		print("PASS!\n");
+	}
+
+	test_failed_an_assert = false;
+	failed_message_buffer = "";
+	test_pending--;
 	if (!test_pending && next_test == qc_unit_tests.length) {
 		tests_endtime = gettime() - tests_starttime; Test_PrintSummary();
 	}

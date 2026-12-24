@@ -189,6 +189,7 @@ void(entity pap, entity buyer, float machine_cost) PAP_UpgradeWeapon =
 
 		Sound_PlaySound(pap, pap.oldmodel, SOUND_TYPE_ENV_OBJECT, SOUND_PRIORITY_PLAYALWAYS);
 		Weapon_AssignWeapon(0, EqualPapWeapon(buyer.weapon), 0, 0, instant_weapon_tier);
+		self = tempe;
 		return;
 	}
 
@@ -285,6 +286,17 @@ float(entity machine, entity buyer) PAP_GetCost =
 };
 
 //
+// PAP_CanUpgrade(buyer)
+// The tiered machine accepts packed weapons until the last tier.
+//
+float(entity buyer) PAP_CanUpgrade =
+{
+	if (game_modifiers.gameplay.packapunch.packapunch_supports_upgrade_tiers)
+		return buyer.weapons[0].weapon_tier < 3;
+	return !IsPapWeapon(buyer.weapon);
+};
+
+//
 // PAP_Touch()
 // Touch/Interaction function for Clients + Pack-A-Punch.
 //
@@ -313,11 +325,8 @@ void() PAP_Touch =
   
 	// Purchasing Machine + putting Weapon in
 	if (!self.papState) {
-		if (IsPapWeapon(other.weapon) && game_modifiers.gameplay.packapunch.packapunch_supports_upgrade_tiers == false) {
+		if (!PAP_CanUpgrade(other))
 			return;
-		} else if (game_modifiers.gameplay.packapunch.packapunch_supports_upgrade_tiers == true && other.weapons[0].weapon_tier >= 3) {
-			return;
-		}
 
 		Player_UseprintWithWait(other, self, self.useprint_index_1, pap_cost);
 
@@ -344,7 +353,9 @@ void() PAP_Touch =
 			Weapon_GiveWeapon(EqualPapWeapon(tempe.weapon), 0, 0, tempe.boxstatus);
 			self = tempe;
 
-			// Prep Pack-A-Punch to Upgrade again
+			// Consume the claim now. Holding use can touch the machine
+			// several more times before the deferred reset runs.
+			self.host = world;
 			self.think = PAP_Reset;
 			self.nextthink = time + 0.1;
 		}

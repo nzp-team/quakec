@@ -153,7 +153,7 @@ void() W_ThrowGrenade =
 
 	makevectors (self.v_angle);
 
-	nade.velocity = v_forward*1400;
+	nade.velocity = v_forward * GRENADE_THROW_SPEED;
 	
 	nade.avelocity = '400 -400 400';
 
@@ -181,6 +181,8 @@ void() W_ThrowGrenade =
 	if (trace_fraction < 1 || trace_startsolid)
 		release_origin = eye;
 	setorigin(nade, release_origin);
+	if (self.bot_slot)
+		Bot_ReleasedGrenade(nade);
 
 	Equipment_Finish(-1);
 

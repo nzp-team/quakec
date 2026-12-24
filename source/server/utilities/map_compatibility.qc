@@ -425,7 +425,7 @@ float(string msg) Compat_TriggerCommandIsSafe =
 
 void() touch_command =
 {
-    if (other.classname != "player" || self.electro_targeted)
+    if (other.classname != "player" || other.bot_slot || self.electro_targeted)
 		return;
 
 	self.electro_targeted = true;

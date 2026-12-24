@@ -54,6 +54,11 @@ float current_month_of_year;
 .float gamemode_mask;
 .float month_mask;
 
+#define COMMAND_SUCCESS 0
+#define COMMAND_FAILURE 1
+
+void(vector where, float type) Spawn_Powerup;
+
 float pathfind_test_running;
 void() Pathfind_TestFrame;
 float(string params) Pathfind_TestBegin;
@@ -276,6 +281,7 @@ var struct guninventory_struct
 .float has_bowie_knife;
 
 #define MAX_PLAYER_EQUIPMENT 4
+#define GRENADE_THROW_SPEED 1400
 #define EQUIPMENT_SLOT_FRAG 0
 #define EQUIPMENT_SLOT_BETTY 1
 #define EQUIPMENT_SLOT_MONKEY 2
@@ -669,6 +675,7 @@ float x2_finished;
 
 .float death_machine_finished;
 .float death_machine_spin;
+.float viewmodel2_spin;
 .string death_machine_sound;
 .float death_machine_sound_end;
 void() DeathMachine_Stop;

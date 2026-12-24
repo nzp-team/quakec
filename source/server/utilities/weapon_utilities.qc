@@ -55,6 +55,20 @@ guninventory_struct weapon_swap_storage[MAX_PLAYER_WEAPONS];
 guninventory_struct weapon_fixup_storage[MAX_PLAYER_WEAPONS];
 
 //
+// Weapon_PlayerHasFiretype(person, firetype)
+// Check all slots, including a holstered or upgraded weapon.
+//
+float(entity person, float firetype) Weapon_PlayerHasFiretype =
+{
+	for (float i = 0; i < MAX_PLAYER_WEAPONS; i++) {
+		float weapon = person.weapons[i].weapon_id;
+		if (weapon && GetFiretype(weapon) == firetype)
+			return true;
+	}
+	return false;
+};
+
+//
 // Weapon_GetPlayerAmmoInSlot(person, slot)
 // Returns the reserve ammo the player has in a weapon slot.
 //
@@ -428,6 +442,15 @@ void Weapon_AssignWeapon(float weapon_slot, float weapon_id, float weapon_mag, f
 };
 
 //
+// Weapon_SlotLimit(player)
+// Number of slots available for ordinary weapons.
+//
+float(entity player) Weapon_SlotLimit =
+{
+	return (player.perks & P_MULE) ? MULEKICK_WEAPON_SLOT : MULEKICK_WEAPON_SLOT - 1;
+};
+
+//
 // Weapon_GiveWeapon(weapon_id, weapon_mag, weapon_reserve, weapon_tier)
 // Assigns a weapon to the next free slot
 // in player inventory.
@@ -447,12 +470,7 @@ void Weapon_GiveWeapon(float weapon_id, float weapon_mag, float weapon_reserve, 
 	float should_leave = false;
 
 	// Find next available weapon slot
-	float weapon_slots;
-
-	if ((self.perks & P_MULE))
-		weapon_slots = MULEKICK_WEAPON_SLOT;
-	else
-		weapon_slots = MULEKICK_WEAPON_SLOT - 1;
+	float weapon_slots = Weapon_SlotLimit(self);
 
 	for(float i = 0; i < weapon_slots; i++) {
 		if (self.weapons[i].weapon_id == 0) {
@@ -470,6 +488,25 @@ void Weapon_GiveWeapon(float weapon_id, float weapon_mag, float weapon_reserve, 
 
 	// All slots are occupied, fill in current slot
 	Weapon_AssignWeapon(0, weapon_id, weapon_mag, weapon_reserve, weapon_tier);
+};
+
+//
+// Weapon_ClearInventory()
+// Clears every weapon slot without switching weapons.
+//
+void Weapon_ClearInventory()
+{
+	for (float i = 0; i < MAX_PLAYER_WEAPONS; i++) {
+		self.weapons[i].weapon_id = 0;
+		self.weapons[i].weapon_magazine = 0;
+		self.weapons[i].weapon_magazine_left = 0;
+		self.weapons[i].launcher_loaded = self.weapons[i].launcher_reserve = 0;
+		self.weapons[i].weapon_reserve = 0;
+		self.weapons[i].weapon_skin = 0;
+		self.weapons[i].weapon_tier = -1;
+		self.weapons[i].weapon_need_load = false;
+		self.weapons[i].is_mulekick_weapon = false;
+	}
 };
 
 //
@@ -498,18 +535,7 @@ void Weapon_FixUpList()
 		}
 	}
 
-	// Reset all of the player's weapons
-	for(float i = 0; i < MAX_PLAYER_WEAPONS; i++) {
-		self.weapons[i].weapon_id = 0;
-		self.weapons[i].weapon_magazine = 0;
-		self.weapons[i].weapon_magazine_left = 0;
-		self.weapons[i].launcher_loaded = self.weapons[i].launcher_reserve = 0;
-		self.weapons[i].weapon_reserve = 0;
-		self.weapons[i].weapon_skin = 0;
-		self.weapons[i].weapon_tier = -1;
-		self.weapons[i].weapon_need_load = false;
-		self.weapons[i].is_mulekick_weapon = false;
-	}
+	Weapon_ClearInventory();
 
 	float weapon_index = 0;
 	for(float i = 0; i < MAX_PLAYER_WEAPONS; i++) {

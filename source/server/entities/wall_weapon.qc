@@ -144,7 +144,19 @@ void() weapon_wall =
 // Weapon Buy Trigger Functionality
 // =================================
 
+#define WALL_WEAPON_AMMO 99
 #define SPAWNFLAG_BUYWEAPON_STARTINACTIVE		1
+
+// Inventory lookups return one-based slots. Quote the same price during
+// planning and when the player actually touches the ammo trigger.
+float(entity wall, entity player, float slot, float upgraded) WallWeapon_AmmoCost =
+{
+	float price = upgraded ? wall.pap_cost : wall.cost2;
+	if (wall.weapon != WALL_WEAPON_AMMO)
+		price = Gamemode_GetCostForWeaponAmmo(price, wall.cost, player.weapons[slot - 1].weapon_id,
+			upgraded, player.weapons[slot - 1].weapon_tier);
+	return price * game_modifiers.gameplay.global.all_items_cost_multiplier;
+};
 
 //
 // WallWeapon_TouchTrigger()
@@ -153,6 +165,8 @@ void() weapon_wall =
 //
 void () WallWeapon_TouchTrigger =
 {
+	if (other.bot_slot && !Player_UseButtonPressed(other, self))
+		return;
 	entity oldent;
 
 	float wcost;
@@ -161,7 +175,7 @@ void () WallWeapon_TouchTrigger =
 		return;
 	}
 
-	if (self.weapon != 99) {
+	if (self.weapon != WALL_WEAPON_AMMO) {
 		other.useprint_touch = GetWeaponName(self.weapon, -1);
 		float slot;
 
@@ -174,13 +188,7 @@ void () WallWeapon_TouchTrigger =
 			if (Weapon_PlayerHasWeapon(other, self.weapon, false) == slot)
 				is_pap = false;
 
-			// Set the ammo cost for the useprint.
-			wcost = (is_pap) ? self.pap_cost : self.cost2;
-			wcost = Gamemode_GetCostForWeaponAmmo(wcost, self.cost, other.weapons[slot].weapon_id, is_pap, other.weapons[slot - 1].weapon_tier);
-
-			wcost *= game_modifiers.gameplay.global.all_items_cost_multiplier;
-			float wep = (is_pap) ? EqualPapWeapon(self.weapon) : self.weapon;
-
+			wcost = WallWeapon_AmmoCost(self, other, slot, is_pap);
 			Player_UseprintWithWait(other, self, self.useprint_index_2, wcost);
 
 			if (!Player_UseButtonPressed(other, self) || (other.semi_actions & SEMIACTION_USE) || other.isBuying) {
@@ -231,8 +239,7 @@ void () WallWeapon_TouchTrigger =
 		if (other.currentammo < getWeaponAmmo(other.weapon)) {
 
 			// Set the cost and weapon value (for useprint).
-			wcost = (IsPapWeapon(other.weapon)) ? self.pap_cost : self.cost2;
-			wcost *= game_modifiers.gameplay.global.all_items_cost_multiplier;
+			wcost = WallWeapon_AmmoCost(self, other, 1, IsPapWeapon(other.weapon));
 
 			Player_UseprintWithWait(other, self, self.useprint_index_2, wcost);
 
@@ -348,7 +355,7 @@ void () WallWeapon_TouchTrigger =
 		other.semi_actions |= SEMIACTION_USE;
 		return;
 	}
-	else if (self.weapon == W_BOWIE)
+	else if (WepDef_IsMeleeUpgrade(self.weapon))
 	{
 		wcost = floor(self.cost2 * game_modifiers.gameplay.global.all_items_cost_multiplier);
 		if (!other.has_bowie_knife) {
@@ -379,7 +386,7 @@ void () WallWeapon_TouchTrigger =
 			}
 		}
 	}
-	else if (self.weapon != 99)
+	else if (self.weapon != WALL_WEAPON_AMMO)
 	{
 		entity tempe;
 		wcost = floor(self.cost * game_modifiers.gameplay.global.all_items_cost_multiplier);
@@ -390,6 +397,8 @@ void () WallWeapon_TouchTrigger =
 		if (!Player_UseButtonPressed(other, self) || (other.semi_actions & SEMIACTION_USE)) {
 			return;
 		}
+		if (!Bot_CanBuyWallWeapon(other, self))
+			return;
 
 		other.semi_actions |= SEMIACTION_USE;
 		if (other.points < wcost) {

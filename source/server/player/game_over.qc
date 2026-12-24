@@ -43,6 +43,7 @@ float gameover_shot_start;
 float gameover_shot_duration;
 float gameover_fading;
 float gameover_fade_time;
+float gameover_requested_by_host;
 
 void() info_gameover_camera =
 {
@@ -89,13 +90,13 @@ void() EndGame_UpdateCameras =
 void(entity client, float phase) EndGame_SetPhase =
 {
 	client.gameover_phase = phase;
+	if (client.bot_slot)
+		return;
 
-#ifndef FTE
 	msg_entity = client;
 	WriteByte(MSG_ONE, SVC_UPDATESTAT);
 	WriteByte(MSG_ONE, STAT_GAMEOVER);
 	WriteLong(MSG_ONE, phase);
-#endif // FTE
 };
 
 void(entity client) EndGame_FreezeClient =
@@ -187,7 +188,11 @@ void() EndGame_UpdateClient =
 
 void() Do_Restart =
 {
-	localcmd("restart\n");
+	if (gameover_requested_by_host) {
+		localcmd("end_match manual\n");
+		return;
+	}
+	localcmd("end_match\n");
 };
 
 void() EndGame_FadePrompt =
@@ -278,6 +283,7 @@ void(entity last_player, optional float duration) EndGameSetup =
 		return;
 
 	in_endgame_sequence = true;
+	BotChat_Wipe();
 
 	if (!duration)
 		duration = game_modifiers.gameplay.rounds.game_over_duration;
@@ -325,4 +331,13 @@ void(entity last_player, optional float duration) EndGameSetup =
 	Rounds_PlayTransition(game_modifiers.gameplay.rounds.sounds.game_over);
 	NotifyGameEnd();
 	EndGame_FireTargets(last_player);
+};
+
+void() HostGameOver =
+{
+	if (in_endgame_sequence)
+		return;
+
+	gameover_requested_by_host = true;
+	EndGameSetup(world);
 };

@@ -240,6 +240,7 @@ void() findboxspot =
 	}
 
 	// Make our current spot a tp_spot
+	BotChat_BoxMoved(self.owner.owner, self.owner);
 	self.owner.model = "models/props/teddy.mdl";
 	self.owner.frame = 2;
 	setmodel(self.owner, self.owner.model);
@@ -724,13 +725,18 @@ void() MBOX_UpdatePosessionStatus =
 	}
 }
 
+float() MBOX_Price =
+{
+	if (fire_sale_finished > time)
+		return floor(game_modifiers.gameplay.powerups.powerup_fire_sale.box_cost);
+	return mystery_box_cost;
+};
+
 void() MBOX_Touch =
 {
 	entity tempe;
 	float on_sale = fire_sale_finished > time;
-	float price = mystery_box_cost;
-	if (on_sale)
-		price = floor(game_modifiers.gameplay.powerups.powerup_fire_sale.box_cost);
+	float price = MBOX_Price();
 	
 	if (other.classname != "player" || other.downed || other.weapon == W_DEATH)
 		return;
@@ -751,6 +757,8 @@ void() MBOX_Touch =
 		other.semi_actions |= SEMIACTION_USE;
 		if (!self.boxstatus)
 		{
+			if (!BotChat_BoxAllowed(other, self))
+				return;
 			if (other.points >= price)
 			{
 				MBOX_UpdatePosessionStatus();
@@ -759,6 +767,9 @@ void() MBOX_Touch =
 					return;
 				Sound_PlaySound(self, mystery_box_open_sound, SOUND_TYPE_ENV_MUSIC, SOUND_PRIORITY_PLAYALWAYS);
 				Player_RemoveScore(other, price);
+				BotChat_BoxSpun(other, self);
+				if (other.bot_slot)
+					Bot_OnBoxSpin(other);
 				self.boxstatus = 1;
 				self.owner = other;
 				MBOX_PlayOpenAnimation();
@@ -781,6 +792,9 @@ void() MBOX_Touch =
 				tempe = self;
 				self = other;
 
+				BotChat_BoxReward(self, tempe, tempe.boxweapon.weapon);
+				if (self.bot_slot)
+					Bot_OnBoxReward(self, tempe.boxweapon.weapon);
 				Weapon_GiveWeapon(tempe.boxweapon.weapon, 0, 0, 0);
 				self = tempe;
 				MBOX_FreeEnt(self.boxweapon);

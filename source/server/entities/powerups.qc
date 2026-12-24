@@ -1175,6 +1175,7 @@ void() PU_Flash =
 
 	// Too late, free the Power-Up
 	if (self.hitcount >= 40) {
+		BotChat_DropExpired(self);
         Light_None(self);
 		PU_FreeEnt(self);
 		PU_FreeEnt(self.owner);
@@ -1287,6 +1288,7 @@ void() PU_Touch =
 		self.touch = SUB_Null;
 
 		// Run Power-Up function
+		BotChat_Pickup(other, self.walktype);
 		PU_LogicFunction(self.walktype);
 
 		string toast = PU_GetToast(self.walktype);

@@ -45,17 +45,12 @@ void() DeathMachine_Precache =
 
 //
 // DeathMachine_SetSpin(speed)
-// Send changes in barrel speed to the holder.
+// Encode barrel speed in degrees per second. Zero disables rotation.
 //
 void(float speed) DeathMachine_SetSpin =
 {
-	if (speed == self.death_machine_spin)
-		return;
 	self.death_machine_spin = speed;
-	msg_entity = self;
-	WriteByte(MSG_ONE, SVC_UPDATESTAT);
-	WriteByte(MSG_ONE, STAT_VIEWMODEL2_SPIN);
-	WriteLong(MSG_ONE, speed < 0 ? 0 : 1 + rint(speed * 1080));
+	self.viewmodel2_spin = speed < 0 ? 0 : 1 + rint(speed * 1080);
 };
 
 //

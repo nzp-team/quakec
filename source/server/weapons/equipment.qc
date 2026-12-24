@@ -88,6 +88,9 @@ void() Equipment_UpdateHUD =
 		if (self.equipment_selected == EQUIPMENT_SLOT_UNDERBARREL)
 			self.equipment_selected = EQUIPMENT_SLOT_FRAG;
 	}
+	// Pack a bot's inventory only while a spectator needs it.
+	if (self.bot_slot && self.watched_until <= time)
+		return;
 	self.equipment_state = (self.equipment_state & EQUIPMENT_UNDERBARREL_HINT) | EQUIPMENT_SUPPORTED | (self.equipment_selected * 256) | (slots * 65536);
 	if (self.equipment_action.item_id == EQUIPMENT_UNDERBARREL)
 		self.equipment_state |= EQUIPMENT_UNDERBARREL_ACTIVE;

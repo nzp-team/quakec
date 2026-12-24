@@ -163,6 +163,8 @@ void() door_go_up =
 #ifndef FTE
 
 	Open_Waypoint(self.wayTarget);
+	if (bot_count)
+		bot_map_revision++;
 
 #endif // FTE
 
@@ -240,10 +242,15 @@ void() door_fire =
 	Zoning_UpdateAllZones(true);
 };
 
+float(entity door) Door_Price =
+{
+	return floor(door.cost * game_modifiers.gameplay.global.all_items_cost_multiplier);
+};
+
 void() cost_door =
 {
-if (self.state == STATE_TOP || self.state == STATE_UP)
-	return;
+	if (self.state == STATE_TOP || self.state == STATE_UP)
+		return;
 
 	if (isPowerOn == FALSE)
 	{
@@ -257,7 +264,7 @@ if (self.state == STATE_TOP || self.state == STATE_UP)
 		}
 	}
 
-	float door_cost = floor(self.cost * game_modifiers.gameplay.global.all_items_cost_multiplier);
+	float door_cost = Door_Price(self);
 
 	if (Player_UseButtonPressed(other, self) && !(other.semi_actions & SEMIACTION_USE))
 	{
@@ -290,6 +297,7 @@ if (self.state == STATE_TOP || self.state == STATE_UP)
 			}
 
 			Player_RemoveScore(other, door_cost);
+			BotChat_DoorBought(other, self);
 			self.solid = SOLID_NOT;
 		}
 		else

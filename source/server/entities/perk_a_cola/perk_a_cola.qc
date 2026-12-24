@@ -302,7 +302,9 @@ void() Perk_MachineGoAway =
 // to all other relevant jumps as well.
 //
 void() touch_perk =
-{  
+{
+	if (other.bot_slot && !Player_UseButtonPressed(other, self))
+		return;
 	if (other.classname != "player" || other.downed || other.weapon == W_DEATH || other.isBuying == true || !PlayerIsLooking(other, self))
 		return;
 

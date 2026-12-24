@@ -260,7 +260,16 @@ string(float wep, float weapon_tier) GetWeaponName =
 }
 #endif
 
-float(float wep) GetFiretype =
+#define WEAPON_LOOKUP_SLOTS 16
+
+// Weapon definitions are immutable. Cache repeated queries from weapon
+// input and bot decisions, checking the full ID on every slot collision.
+typedef struct {
+	float weapon;
+	float value;
+} weapon_lookup;
+
+float(float wep) WepDef_LookupFireType =
 {
 
 	switch (wep)
@@ -364,6 +373,18 @@ float(float wep) GetFiretype =
 
     return 0;
 }
+
+weapon_lookup weapon_fire_types[WEAPON_LOOKUP_SLOTS];
+
+float(float wep) GetFiretype =
+{
+	weapon_lookup *slot = &weapon_fire_types[wep & (WEAPON_LOOKUP_SLOTS - 1)];
+	if (slot->weapon != wep) {
+		slot->weapon = wep;
+		slot->value = WepDef_LookupFireType(wep);
+	}
+	return slot->value;
+};
 
 #define	HEAD_X			0
 #define	UPPER_TORSO_X	1
@@ -700,7 +721,7 @@ float(float wep, float current_perks, float type) getWeaponMultiplier =
 }
 #endif // CSQC
 
-float(float wep) getWeaponMag =
+float(float wep) WepDef_LookupMagazineSize =
 {
 
 	switch (wep)
@@ -821,6 +842,18 @@ float(float wep) getWeaponMag =
 	}
 	return 0;
 }
+
+weapon_lookup weapon_magazine_sizes[WEAPON_LOOKUP_SLOTS];
+
+float(float wep) getWeaponMag =
+{
+	weapon_lookup *slot = &weapon_magazine_sizes[wep & (WEAPON_LOOKUP_SLOTS - 1)];
+	if (slot->weapon != wep) {
+		slot->weapon = wep;
+		slot->value = WepDef_LookupMagazineSize(wep);
+	}
+	return slot->value;
+};
 
 float(float wep) getWeaponAmmo =
 {
@@ -1950,7 +1983,7 @@ vector GetWeaponADSOfs(float wep) =
 	}
 };
 
-float(float wep, float frametype, optional float z) GetFrame =
+float(float wep, float frametype) WepDef_LookupFrame =
 {
 	switch (wep)
 	{
@@ -2989,6 +3022,28 @@ float(float wep, float frametype, optional float z) GetFrame =
     return 0;
 }
 
+// Several players can be running different animations for the same weapon.
+#define WEAPON_FRAME_SLOTS 64
+
+typedef struct {
+	float weapon;
+	float animation;
+	float frame;
+} weapon_frame_lookup;
+
+weapon_frame_lookup weapon_frames[WEAPON_FRAME_SLOTS];
+
+float(float wep, float frametype, optional float z) GetFrame =
+{
+	weapon_frame_lookup *slot = &weapon_frames[(wep * 31 + frametype) & (WEAPON_FRAME_SLOTS - 1)];
+	if (slot->weapon != wep || slot->animation != frametype) {
+		slot->weapon = wep;
+		slot->animation = frametype;
+		slot->frame = WepDef_LookupFrame(wep, frametype);
+	}
+	return slot->frame;
+};
+
 string(float wep, float gorvmodel) GetWeaponModel =
 {
 
@@ -3422,7 +3477,7 @@ float(float wep) GetWepSkin = {
 }
 
 
-float(float wep)  EqualNonPapWeapon =
+float(float wep) WepDef_LookupBaseWeapon =
 {
 
 	switch (wep) {
@@ -3493,6 +3548,19 @@ float(float wep)  EqualNonPapWeapon =
 			return wep;
 	}
 }
+
+weapon_lookup weapon_base_ids[WEAPON_LOOKUP_SLOTS];
+
+float(float wep) EqualNonPapWeapon =
+{
+	weapon_lookup *slot = &weapon_base_ids[wep & (WEAPON_LOOKUP_SLOTS - 1)];
+	if (slot->weapon != wep) {
+		slot->weapon = wep;
+		slot->value = WepDef_LookupBaseWeapon(wep);
+	}
+	return slot->value;
+};
+
 float(float wep)  EqualPapWeapon = 
 {
 
@@ -5522,6 +5590,31 @@ float(float weapon) WepDef_IsRayGun =
 
 	return false;
 }
+
+//
+// WepDef_IsWonderWeapon(weapon)
+// Includes upgraded variants that retain their fire type.
+//
+float(float weapon) WepDef_IsWonderWeapon =
+{
+	switch (GetFiretype(weapon)) {
+		case FIRETYPE_RAYBEAM:
+		case FIRETYPE_RAYLASER:
+		case FIRETYPE_TESLA:
+			return true;
+	}
+	return false;
+};
+
+float(float weapon) WepDef_IsTemporary =
+{
+	return weapon == W_DEATH;
+};
+
+float(float weapon) WepDef_IsMeleeUpgrade =
+{
+	return weapon == W_BOWIE;
+};
 
 //
 // WepDef_GetWeaponIDFromName(weapon)
